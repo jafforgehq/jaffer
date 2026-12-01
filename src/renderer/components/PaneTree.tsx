@@ -1,7 +1,7 @@
 import { sshTarget } from '../../shared/ssh-target';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { VNode } from 'preact';
-import { activePane, addPane, focusPane, claudeFor, closeAsk, daemonUp, overlay, paneLayout, paneInfo, paneKey, paneName, panes, removePane, resumeAsk, safeCommand, tildePath, toast, windowFocused, zoomPane } from '../state';
+import { activePane, addPane, focusPane, claudeFor, closeAsk, daemonUp, overlay, paneLayout, paneInfo, paneKey, paneName, panes, removePane, resumeAsk, safeCommand, tildePath, toast, windowFocused, zoomPane, paneTitle } from '../state';
 import { MAX_PANES, paneGrid } from '../../shared/pane-grid';
 import { isClaudeCommand } from '../../shared/process-badge';
 import { TerminalView, terminals } from './TerminalView';
@@ -86,11 +86,18 @@ function Chip({ id, alone, zoomed }: { id: string; alone: boolean; zoomed: boole
   const cwd = paneInfo.value[id]?.cwd ?? '';
   const label = alone ? 'Restart terminal' : 'Close terminal';
   return (
-    <div class="pn-chip" data-zoomed={zoomed ? '' : undefined}>
+    <div class="pn-chip" data-head={alone ? undefined : ''} data-zoomed={zoomed ? '' : undefined}>
       {c && <span class="pn-dot" data-state={c.state} title={c.state === 'needs-you' ? 'Claude needs you' : c.state === 'working' ? 'Claude is working' : 'Claude is waiting'} />}
       <span class="pn-name" title={tildePath(cwd)}>
         {paneName(id)}
       </span>
+      {!alone && (
+        <>
+          {paneInfo.value[id]?.branch && <span class="pn-branch">{paneInfo.value[id]!.branch}</span>}
+          <span class="pn-task" title={paneTitle(id)}>{paneTitle(id)}</span>
+          <span class="pn-n">{`⌘${panes.value.indexOf(id) + 1}`}</span>
+        </>
+      )}
       <button class="pn-x" aria-label={label} title={label} onClick={() => closeTerminal(id)}>
         ×
       </button>

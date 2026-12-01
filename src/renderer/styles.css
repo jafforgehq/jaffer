@@ -259,7 +259,7 @@ body.mac .titlebar { padding-left: 88px; } /* room for the traffic lights: the w
 .sp-handle:hover::after, .sp-handle[data-drag]::after, .sp-handle:focus-visible::after { background: var(--accent-line); }
 .sp-handle:focus-visible { outline: none; }
 /* 1.5.0: the Terminals section (between the Now card and the past conversations) */
-.tm-card { flex: 0 1 auto; min-height: 30px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; max-height: 45%; padding: 0 8px 6px; font-size: 12px; color: var(--muted); }
+.tm-card { flex: 0 1 auto; min-height: 30px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; max-height: 62%; padding: 0 8px 6px; font-size: 12px; color: var(--muted); }
 .tm-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 4px; color: var(--text); font-weight: 550; font-size: 12px; }
 .tm-count { color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 .tm-head-acts { display: flex; align-items: center; gap: 4px; }
@@ -433,11 +433,11 @@ body.mac .titlebar { padding-left: 88px; } /* room for the traffic lights: the w
 .now-today[data-level='danger'] { color: var(--danger); } .now-today[data-level='danger'] .now-budget i { background: var(--danger); }
 .now-worked { font-variant-numeric: tabular-nums; }
 .now-worked[data-level='warn'] { color: var(--warn); } .now-worked[data-level='danger'] { color: var(--danger); }
-.now-ctx { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
-.now-ctx-bar { position: relative; height: 3px; border-radius: 2px; background: var(--hover); overflow: hidden; }
-.now-ctx-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--ok); }
-.now-ctx[data-level='warn'] { color: var(--warn); } .now-ctx[data-level='warn'] .now-ctx-bar i { background: var(--warn); }
-.now-ctx[data-level='danger'] { color: var(--danger); } .now-ctx[data-level='danger'] .now-ctx-bar i { background: var(--danger); }
+.now-ctx { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+/* the context is a ring (a turn is a bar): one shape per meaning */
+.now-ctx-bar { order: -1; flex: none; width: 26px; height: 26px; border-radius: 50%; --c: var(--ok); background: conic-gradient(var(--c) calc(var(--p) * 360deg), var(--hover) 0); -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 68%); mask: radial-gradient(closest-side, transparent 66%, #000 68%); }
+.now-ctx[data-level='warn'] { color: var(--warn); } .now-ctx[data-level='warn'] .now-ctx-bar { --c: var(--warn); }
+.now-ctx[data-level='danger'] { color: var(--danger); } .now-ctx[data-level='danger'] .now-ctx-bar { --c: var(--danger); }
 .now-5h { color: var(--faint); font-variant-numeric: tabular-nums; }
 .now-tl { display: flex; flex-direction: column; gap: 2px; }
 .now-tl-toggle { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--faint); font-size: 11px; cursor: pointer; }
@@ -1388,3 +1388,49 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .pane[data-remote='prod']::before { border-color: color-mix(in srgb, var(--danger) 80%, transparent); }
 .pane[data-remote] .pn-chip::before { content: 'ssh'; margin-right: 4px; color: var(--info); }
 .pane[data-remote='prod'] .pn-chip::before { content: 'ssh · prod'; color: var(--danger); }
+
+/* agent cards: an expanded card sits under its row's name; the request slot and the day's figures */
+.tm-n { position: absolute; top: 4px; right: 8px; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tm-row:hover .tm-n, .tm-row:focus-within .tm-n, .tm-row[data-focused] .tm-n { right: 86px; } /* (the row's buttons lie at the end) */
+.tm-row[data-expanded]:not([data-state='none']) .tm-meta { display: none; } /* (the card says it) */
+.tm-row > .now-card { grid-column: 1 / -1; margin: 6px 0 2px; cursor: default; }
+.tm-row[data-state='needs-you'] { border-color: var(--warn); }
+.now-fold-toggle { align-self: flex-start; border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.now-fold-toggle:hover { color: var(--text); }
+.now-fold { display: flex; flex-direction: column; gap: 6px; }
+.now-fold[hidden] { display: none; }
+.ap-slot { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 8px 8px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--r-md); background: var(--raised); font-size: 12px; color: var(--muted); }
+.ap-from { display: flex; justify-content: space-between; gap: 8px; height: 18px; flex: none; }
+.ap-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 550; }
+.ap-count { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.sp-foot { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 4px 12px 8px; font-size: 12px; color: var(--muted); }
+.sp-history { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.modal .sp-convos { height: min(72vh, 680px); padding: 12px; }
+
+/* several terminals: the status light beside the folder, and a header on each terminal instead of the floating chip */
+.tb-center { gap: 8px; }
+.tb-status { pointer-events: auto; -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 0 1 auto; padding: 3px 10px 3px 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--text); font-size: 11.5px; cursor: pointer; }
+.tb-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-core { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--faint); background: radial-gradient(circle, var(--faint) 0 2.5px, transparent 3px); }
+.tb-status[data-level='ok'] .tb-core { border-color: var(--ok); background: radial-gradient(circle, var(--ok) 0 2.5px, transparent 3px); }
+.tb-status[data-level='warn'] { border-color: var(--warn); }
+.tb-status[data-level='warn'] .tb-core { border-color: var(--warn); background: radial-gradient(circle, var(--warn) 0 2.5px, transparent 3px); }
+.pane .pn-chip[data-head] { position: static; order: -1; flex: none; display: flex; align-items: center; gap: 8px; width: auto; max-width: none; height: 26px; margin: 0; padding: 0 6px 0 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; opacity: 1; }
+.pn-chip[data-head] .pn-name { flex: 0 1 auto; min-width: 0; font-weight: 550; color: var(--text); }
+.pn-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); }
+.pn-task { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.pn-n { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pn-chip[data-head] .pn-x { flex: none; }
+.tm-line { grid-column: 2; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding-right: 26px; }
+.tm-line .tm-name { flex: 0 1 auto; }
+.tm-task { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+
+/* Jaffer HUD (1.8.0): one theme with a shape of its own: thin cyan lines, square corners, a soft glow round the panels. No motion of its own. */
+:root[data-theme-id='jaffer-hud'] { --line: #1d4a63 !important; --line-strong: #2b6a8c !important; --r-xs: 2px; --r-sm: 3px; --r-md: 4px; --r-lg: 4px; }
+:root[data-theme-id='jaffer-hud'] :is(.side-panel, .terminal-area > .panes > .pane, .session-pill, .tb-status, .now-card, .modal) { box-shadow: 0 0 14px rgba(94, 230, 255, 0.28); }
+/* Settings: the two sign-in boxes line up with the rows below, and no nav label wraps */
+.settings .ob-signin { max-width: none; margin: 6px 0 4px; }
+.settings .ob-signin .ob-note { text-align: left; }
+.settings-nav { width: 212px; }
+.settings-nav button { white-space: nowrap; }
+.tm-row:hover .tm-line, .tm-row:focus-within .tm-line, .tm-row[data-focused] .tm-line { padding-right: 112px; } /* (the ⌘ number and the row's buttons lie there) */

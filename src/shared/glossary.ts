@@ -14,14 +14,14 @@ export const GLOSSARY: GlossaryEntry[] = [
   {
     id: 'session',
     title: 'Session',
-    short: 'A session is one conversation with Claude Code, from the moment you start claude until you quit it. The ring in the title bar and the Now card follow the session in your terminal.',
+    short: 'A session is one conversation with Claude Code, from the moment you start claude until you quit it. The ring in the title bar and the agent card follow the session in your terminal.',
     more: 'Each session has its own id and its own conversation file, so you can come back to it later with claude --resume. The session clock counts from when Jaffer first heard from it, and the turn count says how many times Claude has answered.',
   },
   {
     id: 'turn',
     title: 'Turn',
     short: 'A turn is one round: you send a prompt, Claude works (it reads, runs tools, edits files), and the turn ends when it stops and waits for you again.',
-    more: 'The ring in the title bar fills against how long your turns usually take. The small bars in the Now card are your last turns: a taller bar took longer. "Claude worked … today" adds up the turns that finished today. Long turns usually read and write more, so they use more tokens.',
+    more: 'The ring in the title bar fills against how long your turns usually take. The small bars under More details in the side panel are your last turns: a taller bar took longer. "Claude worked … today" adds up the turns that finished today. Long turns usually read and write more, so they use more tokens.',
   },
   {
     id: 'model',
@@ -33,7 +33,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'context-window',
     title: 'Context window',
     short: 'The context window is how much Claude can keep in mind at once: your messages, its replies, the files it read and the results of its tools, counted in tokens.',
-    more: "While auto-compact is on, Claude Code compacts the conversation by itself when it gets close to full, to make room. Jaffer's context meter in the Now card is an estimate from the token counts of the latest response: it turns yellow from 80% and red from 92%.",
+    more: "While auto-compact is on, Claude Code compacts the conversation by itself when it gets close to full, to make room. Jaffer's context ring in the agent card is an estimate from the token counts of the latest response: it turns yellow from 80% and red from 92%.",
   },
   {
     id: 'compaction',
@@ -57,7 +57,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'subagent',
     title: 'Subagent',
     short: 'A subagent is a helper Claude that the main Claude starts for a side task. It works in its own context and reports back a result.',
-    more: 'Claude Code has built-in helpers, and you can define your own in .claude/agents (for a project) or ~/.claude/agents (for you). Jaffer shows each running helper as an extra small mole and lists it in the Now card, without its id.',
+    more: 'Claude Code has built-in helpers, and you can define your own in .claude/agents (for a project) or ~/.claude/agents (for you). Jaffer shows each running helper as an extra small mole and lists it in the agent card, without its id.',
   },
   {
     id: 'hook',
@@ -111,7 +111,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'resume',
     title: 'Resume',
     short: 'Resuming starts Claude Code again with an earlier session, history and all, so you can carry on where you left off.',
-    more: 'Click a past conversation in the side panel (or press ⇧⌘R for the latest one) and Jaffer types claude --resume with its id at an idle prompt. With Type the resume line for you off (Settings → Privacy and permissions), it only copies the command.',
+    more: 'Click a past conversation (⇧⌘O lists them; or press ⇧⌘R for the latest one) and Jaffer types claude --resume with its id at an idle prompt. With Type the resume line for you off (Settings → Privacy and permissions), it only copies the command.',
   },
   {
     id: 'companion',
@@ -123,13 +123,13 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'side-panel',
     title: 'Side panel',
     short: 'The side panel (⌘B) shows what Claude is doing now, your past conversations, and how Claude Code is set up in this folder.',
-    more: 'Drag its left edge to make it wider or narrower. Closed, it reads nothing. What it shows is redacted like the rest of the window, so secrets in commands are hidden.',
+    more: 'Drag its left edge to make it wider or narrower. Closed, with one terminal, it reads nothing; with two or more, the list of past conversations is still read at a turn’s start and end, for the terminals’ task titles. What it shows is redacted like the rest of the window, so secrets in commands are hidden.',
   },
   {
     id: 'split-terminals',
     title: 'Split terminals',
     short: 'Press ⌘D to split the window into up to four terminals, each with its own shell. ⌘1 to ⌘4 move between them and ⇧⌘W closes one.',
-    more: 'The terminal with the outline is the focused one: the Now card, resume and the menus act on it. Quitting Jaffer ends every terminal, and none of them is saved.',
+    more: 'The terminal with the outline is the focused one: its card, resume and the menus act on it. Quitting Jaffer ends every terminal, and none of them is saved.',
   },
 ];
 

@@ -449,14 +449,15 @@ describe.skipIf(!OUT)('README screenshots', () => {
     await clearToasts();
     // (the six conversations were planted before the app started, so the panel has had them in every shot)
     await page.evaluate(() => (window as any).__menu('history'));
-    await page.waitForSelector('.side-panel .conv-search input'); // (1.1.0: the list is the side panel's; ⇧⌘O opens it with the search focused)
+    await page.waitForSelector('.modal .conv-search input'); // (⇧⌘O opens the list over the window with the search focused)
     await page.click('.sp-convos .conv-refresh'); // (a refresh, as a person would press it)
     await until(async () => (await page.locator('.sp-convos .conv-row').count()) === 6, 10_000, 'the six conversations');
     expect(await page.textContent('.sp-convos .conv-list')).toContain('~/projects/app'); // the demo person's home, shown as ~
     await shot('18-past-conversations');
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Escape'); // (the keyboard back to the terminal)
-    // the whole panel: the Now card while Claude works (agents, counts, edited files, cost, today against a budget) above the same six conversations
+    await page.waitForSelector('.modal .sp-convos', { state: 'detached' });
+    // the whole panel: the agent card while Claude works (edited files, context, cost) and the day's figures; today against a budget in the title bar
     await page.evaluate(() => window.jaffer.call('config.patch', { claude: { dailyBudgetUsd: 10, typicalTurnMs: 240_000 } }));
     // (1.2.0: ten finished turns, so the Now card draws its turn bars: each is a working state, then an idle one with its cost)
     await page.evaluate(() => {
@@ -758,8 +759,6 @@ describe.skipIf(!OUT)('README screenshots', () => {
     fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, enabledPlugins: { 'tidy@acme-tools': true } }));
     signedIn.setMcpList('Checking MCP server health…\n\ngithub: npx -y @acme/github-mcp - ✓ Connected\npostgres: npx -y @acme/postgres-mcp - ✗ Failed to connect\n');
     // fewer rows of other things, so the Setup section has room beside the conversations
-    await page.evaluate(() => (window as any).__menu('history'));
-    await page.waitForSelector('.sp-convos');
     await page.evaluate(() => window.jaffer.call('hello', { client: 'app', protocol: 1 })); // only the app's own connection may run the check: the bridge's stands in for it
     await page.setViewportSize({ width: 1360, height: 1260 }); // room for the whole list
     await page.click('.sx-setup .sx-head');

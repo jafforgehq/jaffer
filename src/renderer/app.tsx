@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { followHistory } from './resume';
 import type { VNode } from 'preact';
 import { effect } from '@preact/signals';
 import { activePane, activeTheme, cfg, currentClaude, focusMode, hour, openOverlay, overlay, ready, appVersion, systemDark, togglePanel, turnDone } from './state';
@@ -7,7 +8,7 @@ import { PaneTree } from './components/PaneTree';
 import { DaemonBanner, TitleBar, Toasts } from './components/Chrome';
 import { ToolStrip } from './components/ToolStrip';
 import { SidePanel } from './components/SidePanel';
-import { FindBar, Glossary, Onboarding, Palette, PasteBar, Pins, RecentCommands, Settings, ShortcutsSheet } from './components/Overlays';
+import { History, FindBar, Glossary, Onboarding, Palette, PasteBar, Pins, RecentCommands, Settings, ShortcutsSheet } from './components/Overlays';
 import { Tour } from './components/Tour';
 import { BlockMenu, StickyHeader } from './components/Blocks';
 import { cssVars, windowOpacity } from './themes';
@@ -32,6 +33,7 @@ function applyTheme(): void {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.style.colorScheme = th.dark ? 'dark' : 'light'; // native controls (scrollbars, selects, date pickers) follow the theme
   root.dataset.motion = c.appearance.animations === false ? 'off' : 'on';
+  root.dataset.themeId = th.id; // (a theme with a shape of its own, Jaffer HUD, is styled by it)
 }
 
 /** The window's edge glows while Claude needs you or works, and flashes once when a turn ends (Settings → Appearance → Window glow; never with Animations off). */
@@ -76,6 +78,7 @@ export function App(): VNode | null {
     }
   }, [auto]);
   const off = useRef<(() => void) | null>(null);
+  useEffect(() => followHistory(), []);
 
   useEffect(() => {
     off.current = window.jaffer.onMenu(onMenu);
@@ -125,6 +128,7 @@ export function App(): VNode | null {
       {overlay.value === 'onboarding' && <Onboarding />}
       {overlay.value === 'learn' && <Glossary />}
       {overlay.value === 'tour' && <Tour />}
+      {overlay.value === 'history' && <History />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { VNode } from 'preact';
+import { agentRows, statusLine } from '../agents';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { answerApproval, approvals, cfg, claudeToday, currentClaude, daemonUp, dismissToast, info, panelOpen, port, safeCommand, systemStats, tick, tildePath, timesAnswered, toasts, togglePanel, turnHistory } from '../state';
+import { answerApproval, approvals, cfg, claudeToday, currentClaude, daemonUp, dismissToast, info, panelOpen, port, safeCommand, systemStats, tick, tildePath, timesAnswered, toasts, togglePanel, turnHistory, activePane, claudeFor, focusPane, paneName, panes } from '../state';
 import { processBadge } from '../../shared/process-badge';
 import { formatTokens, formatUsd } from '../../shared/claude-cost';
 import type { ClaudeSession } from '../../core/claude/watcher';
@@ -69,18 +70,19 @@ function Spark({ values, label }: { values: number[]; label: string }): VNode | 
  * What the answer Claude just gave cost (lighting up for a moment on every answer), or, while it works, what it has cost so far
  * (greyed); coloured against the daily budget. Hovering shows the session, today, what the figure is, and the last turns.
  */
-function CostChip({ s }: { s: ClaudeSession }): VNode | null {
+function CostChip({ s, asToday }: { s: ClaudeSession | null; asToday: boolean }): VNode | null {
   const c = cfg.value?.claude;
-  const cost = s.cost && typeof s.cost === 'object' ? s.cost : undefined;
+  const cost = s?.cost && typeof s.cost === 'object' ? s.cost : undefined;
   const l = cost?.last && typeof cost.last === 'object' ? cost.last : undefined;
-  const lv = c?.liveCost !== false && (s.state === 'working' || s.state === 'needs-you') ? s.live : undefined;
+  const lv = c?.liveCost !== false && (s?.state === 'working' || s?.state === 'needs-you') ? s.live : undefined;
   const live = lv && typeof lv === 'object' ? lv : undefined;
-  const figure = costFigure(s, c?.liveCost !== false);
-  if (!figure) return null;
+  const figure = s ? costFigure(s, c?.liveCost !== false) : undefined;
   const today = claudeToday.value;
   const budget = c?.dailyBudgetUsd ?? 0;
   const level = budgetLevel(today?.usd ?? 0, budget);
-  const text = figure.text;
+  // with the panel open the cards say what each answer cost, and the title bar says today
+  const text = asToday && today && today.usd > 0 ? `Today ≈ ${formatUsd(today.usd)}${budget > 0 ? ` of ${formatUsd(budget)}` : ''}` : figure?.text;
+  if (!text) return null;
   const lines = [
     live && `This answer so far ${live.usd !== undefined ? `≈ ${formatUsd(live.usd)}` : '(no price known for this model)'}: ${formatTokens(live.input)} in, ${formatTokens(live.output)} out`,
     l && `This answer ${l.usd !== undefined ? `≈ ${formatUsd(l.usd)}` : '(no price known for this model)'}: ${formatTokens(l.input + l.cacheWrite)} new in, ${formatTokens(l.cacheRead)} cached, ${formatTokens(l.output)} out`,
@@ -157,7 +159,7 @@ const ARM_MS = 750;
 
 /**
  * A permission prompt that waits for a click (1.2.0, approvals): the seconds left, Deny, Allow and "Answer in terminal" (the hook lets go
- * and Claude Code's own prompt appears at once). Render it keyed by the request's id. Allow is offered only in the Now card (`place`
+ * and Claude Code's own prompt appears at once). Render it keyed by the request's id. Allow is offered only in the side panel’s request slot (`place`
  * 'card'), next to the whole request, and only when that line is the request as it is (`allowable`). It answers only a real single click
  * (no keyboard: out of the tab order, a press from the keyboard or a click a script makes does nothing), once it has armed. A press keeps
  * the terminal's focus, so the keys typed next go to the shell.
@@ -215,6 +217,17 @@ function RunClock({ since }: { since: number }): VNode | null {
   return ms >= 5000 ? <span class="run-clock">{fmtDuration(ms)}</span> : null;
 }
 
+/** With several terminals: who needs the person, who works. A click goes to the first terminal that needs them; it types and answers nothing. */
+function StatusLight(): VNode {
+  const l = statusLine(agentRows(panes.value, activePane.value, claudeFor, approvals.value), paneName);
+  return (
+    <button class="tb-status" data-level={l.level} title={l.text} onMouseDown={(e) => e.preventDefault()} onClick={() => l.target && focusPane(l.target)}>
+      <span class="tb-core" aria-hidden="true" />
+      <span class="tb-status-text">{l.text}</span>
+    </button>
+  );
+}
+
 export function TitleBar(): VNode {
   const i = info.value;
   const c = cfg.value;
@@ -240,6 +253,7 @@ export function TitleBar(): VNode {
     <div class="titlebar">
       <div class="tb-left" />
       <div class="tb-center">
+        {panes.value.length > 1 && <StatusLight />}
         <span class="session-pill" data-tour="titlebar">
           <span class={`live ${daemonUp.value ? '' : 'off'}`} />
           <FolderLabel text={shortPath(i.cwd) || 'Jaffer'} title={i.cwd} />
@@ -298,7 +312,7 @@ export function TitleBar(): VNode {
       </div>
       <div class="tb-right">
         {c?.appearance?.systemStats === true && <SystemStats />}
-        {claude && showCost && <CostChip s={claude} />}
+        {showCost && <CostChip s={claude} asToday={panelOpen()} />}
         {/* (a click keeps the terminal's focus: the keys typed next go to the shell, not to this button) */}
         <button class="icon-btn sm panel-toggle" aria-label="Side panel" aria-pressed={panelOpen()} title="Side panel (⌘B)" onMouseDown={(e) => e.preventDefault()} onClick={() => togglePanel('button')}>
           <IconSidebar size={14} />

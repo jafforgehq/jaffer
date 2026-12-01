@@ -1,7 +1,7 @@
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { activePane, cfg, clock, historyItems, homeDir, info, panelFocusSearch, patchConfig, toast, turnsEnded, usage5h } from '../state';
+import { cfg, clock, historyItems, homeDir, info, panelFocusSearch, patchConfig, toast, turnsEnded } from '../state';
 import { conversationName, conversationRow, costByFolder, filterConversations, formatBytes, groupConversations, tildeOf, topFolders } from '../../shared/history-label';
 import { parseNames, pinnedIds, removeName, setName, togglePin } from '../../shared/history-names';
 import { addTag, allTags, dropTags, hiddenIds, MAX_TAG, MAX_TAGS, parseTags, removeTag, tagColor, tagsOf, toggleHidden } from '../../shared/history-tags';
@@ -10,8 +10,7 @@ import type { TrashResult } from '../../main/trash-conversations';
 import { formatUsd } from '../../shared/claude-cost';
 import { budgetLevels, parseProjectBudgets } from '../../shared/project-budgets';
 import { resumeLine } from '../../shared/resume-action';
-import { copyToTerminal, loadHistory, resumeConversation } from '../resume';
-import { terminals } from './TerminalView';
+import { copyToTerminal, loadHistory, loadUsage5h, resumeConversation } from '../resume';
 import { IconCopy, IconEyeOff, IconPencil, IconReset, IconSearch, IconStar, IconTag, IconTrash } from './icons';
 import { Menu } from './Blocks';
 import { InfoButton } from './InfoButton';
@@ -98,13 +97,13 @@ function TagMenu({ id, x, y, anchor, done }: { id: string; x: number; y: number;
 }
 
 /**
- * Past conversations, below the Now card: Claude Code's 50 newest and the pinned ones (the daemon's `claude.history`: ids, folders, times,
+ * Past conversations (⇧⌘O, over the window): Claude Code's 50 newest and the pinned ones (the daemon's `claude.history`: ids, folders, times,
  * token costs and, for the 30 newest, a redacted title line), the pinned first, then by day, filtered by name, title or folder and by the
  * folder chips. A click or Enter resumes one (`resumeConversation`: typed only at an idle prompt, else copied and a toast says why); the
  * row's copy button copies the same line; the pencil (or F2) names it, the star pins it (`history.names`, `history.pinned`: the person's
  * own text and ids, nothing of the transcript). The trash button (or Delete on a row) and the header's Remove… (this folder, all
  * listed) move conversations to the Trash: main asks first (a native dialog) and refuses a running one; the page only names ids. Read when
- * the panel opens, after a turn ends and on the refresh button; closed, the panel is not there, so nothing is read.
+ * it opens, after a turn ends while it is open and on the refresh button (the panel reads it too, for budgets and titles).
  */
 export function Conversations(): VNode {
   const [q, setQ] = useState('');
@@ -152,12 +151,7 @@ export function Conversations(): VNode {
   const load = () => {
     const n = ++asked;
     setLoading(true);
-    // (1.4.0) the Now card's last 5 hours are read with the list: numbers only, and only with the cost shown
-    if (cfg.value?.claude?.showCost !== false)
-      void window.jaffer
-      .call<{ tokens?: unknown; usd?: unknown }>('claude.usage5h', {})
-      .then((r) => n === asked && (usage5h.value = typeof r?.tokens === 'number' ? { tokens: r.tokens, ...(typeof r.usd === 'number' ? { usd: r.usd } : {}) } : null))
-      .catch(() => undefined);
+    loadUsage5h();
     loadHistory().then(
       () => {
         if (n !== asked) return;
@@ -241,7 +235,6 @@ export function Conversations(): VNode {
     list.current?.querySelector('.conv-row[data-sel]')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
-  const toTerminal = () => terminals.get(activePane.value)?.focus();
   const pick = (i: number) => {
     const c = flat[i];
     if (!c) return;
@@ -360,7 +353,6 @@ export function Conversations(): VNode {
       const at = flat.findIndex((c) => c.id === id);
       if (id) void remove([id], at);
     }
-    else if (e.key === 'Escape') (e.preventDefault(), toTerminal());
   };
   // the name's own keys stay with it (the arrows, Enter and Esc of the list must not act on the rows while it is typed in)
   const onNameKey = (e: KeyboardEvent, id: string) => {
@@ -371,7 +363,7 @@ export function Conversations(): VNode {
 
   let i = 0;
   return (
-    <section class="sp-convos" data-tour="conversations" data-slot="conversations" aria-label="Past conversations" onKeyDown={onKey}>
+    <section class="sp-convos" data-slot="conversations" aria-label="Past conversations" onKeyDown={onKey}>
       <div class="conv-head">
         <span>
           Past conversations

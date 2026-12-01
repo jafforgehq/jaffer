@@ -22,6 +22,11 @@ export const THEMES: JafferTheme[] = [
     black: '#23262d', red: '#d6403f', green: '#2f9e63', yellow: '#b8860b', blue: '#2f6fd6', magenta: '#9b4fc9', cyan: '#12908a', white: '#d9dbe1',
     brightBlack: '#7b818d', brightRed: '#e85c5b', brightGreen: '#45b87b', brightYellow: '#d29a1a', brightBlue: '#4a8af0', brightMagenta: '#b36be0', brightCyan: '#2aa8a1', brightWhite: '#f4f4f0',
   }),
+  t('jaffer-hud', 'Jaffer HUD', true, '#5ee6ff', {
+    background: '#070d14', foreground: '#d6f1fa', cursor: '#5ee6ff', cursorAccent: '#070d14', selectionBackground: '#5ee6ff40',
+    black: '#0d1c29', red: '#ff6b81', green: '#6ee7b7', yellow: '#f7d07a', blue: '#6ab7ff', magenta: '#c4a1ff', cyan: '#5ee6ff', white: '#c4e0ea',
+    brightBlack: '#4f7488', brightRed: '#ff8fa0', brightGreen: '#9bf2cc', brightYellow: '#fbe3a5', brightBlue: '#9bd0ff', brightMagenta: '#d9c2ff', brightCyan: '#a6f2ff', brightWhite: '#ffffff',
+  }),
   t('jaffer-midnight', 'Jaffer Midnight', true, '#8b9cff', {
     background: '#0d1020', foreground: '#dfe4f7', cursor: '#8b9cff', cursorAccent: '#0d1020', selectionBackground: '#8b9cff40',
     black: '#171b30', red: '#ff6b81', green: '#6ee7b7', yellow: '#f7d07a', blue: '#7aa7ff', magenta: '#c4a1ff', cyan: '#67e8f9', white: '#cfd5ee',

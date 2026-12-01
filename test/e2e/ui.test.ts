@@ -789,6 +789,7 @@ describe('Jaffer UI end to end', () => {
     const reply = (id: string, usage: object) => `${JSON.stringify({ type: 'assistant', message: { id, model: 'claude-sonnet-5-5', role: 'assistant', content: [{ type: 'text', text: 'done' }], usage } })}\n`;
     fs.writeFileSync(transcript, '');
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
+    await cfgPatch({ panel: { open: false } }); // (1.8.0: with the panel open the figure up there is today's)
     const chip = '[data-cost-chip]';
     const answer = async (usage: object, id: string) => {
       const base = { session_id: 'cost-1', transcript_path: transcript };
@@ -836,10 +837,23 @@ describe('Jaffer UI end to end', () => {
     expect(await page.locator(chip).count()).toBe(0);
     await page.evaluate(() => window.jaffer.call('config.patch', { claude: { showCost: true } }));
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
+    await cfgPatch({ panel: { open: true } });
   }, 90_000);
 
   // The title bar and Claude (spec features 2, 3, 6, 13–16, 18, 19, 29–33, 35, 36): what the daemon would push, injected.
   const cfgPatch = (p: object) => page.evaluate((x) => window.jaffer.call('config.patch', x), p);
+  /** (1.8.0) Past conversations open over the window (⇧⌘O): opened here when they are not, and closed again with `closeHistory`. */
+  const openHistory = async () => {
+    if (await page.locator('.modal .sp-convos').count()) return;
+    await page.evaluate(() => (window as any).__menu('history'));
+    // its search takes the keyboard and its list is read after the first paint: both are waited out, or they would undo the next step
+    await page.waitForFunction(() => document.activeElement?.matches('.modal .conv-search input') && !document.querySelector('.modal .conv-refresh[data-busy]'));
+    await sleep(100);
+  };
+  const closeHistory = async () => {
+    if (await page.locator('.modal .sp-convos').count()) await page.locator('.scrim').click({ position: { x: 4, y: 4 } });
+    await page.waitForSelector('.modal .sp-convos', { state: 'detached' });
+  };
   const endClaude = async () => {
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
     await sleep(500); // the daemon's own trailing push of those endings must not land on top of what is injected next
@@ -1060,7 +1074,7 @@ describe('Jaffer UI end to end', () => {
     const calls = () => page.evaluate(() => (window as any).__apCalls as { id: string; decision: string }[]);
     const push = (d: object) => page.evaluate((x) => (window as any).__event('claude.approvals', x), d);
     const chip = '.session-pill .needs-chip[data-approval]';
-    const card = '.now-card';
+    const card = '.ap-slot';
     try {
       const a = { id: 'ap-1', sessionId: 'ap-sess', tool: 'Bash', detail: 'npm test', allowable: true, expiresAt: Date.now() + 15_000 };
       await push({ items: [a] });
@@ -1070,10 +1084,10 @@ describe('Jaffer UI end to end', () => {
       expect(await page.getAttribute(chip, 'title')).toBe('Claude asks to use Bash: npm test');
       // the chip offers Deny and "Answer in terminal" only: Allow lives in the card, next to the whole request
       expect(await page.$$eval(`${chip} button`, (els) => els.map((e) => e.textContent))).toEqual(['Deny', 'Answer in terminal']);
-      await page.waitForSelector(`${card}[data-state="needs-you"] .ap-ask[data-id="ap-1"]`);
+      await page.waitForSelector(`${card} .ap-ask[data-id="ap-1"]`);
       expect(await textOf(`${card} .ap-detail`)).toBe('npm test');
       expect(await page.$$eval(`${card} .ap-btns button`, (els) => els.map((e) => e.textContent))).toEqual(['Deny', 'Allow', 'Answer in terminal']);
-      expect(await page.locator(`${card} .now-hint`).count()).toBe(0); // (no prompt in the terminal to answer yet)
+      expect(await page.locator('.tm-row .ap-ask').count()).toBe(0); // (asked in the slot only, never in a card that can move)
       await until(async () => /\(1[23] s\)/.test((await textOf(`${chip} .ap-text`)) ?? ''), 5_000, 'the countdown');
       await shot('28b-approval');
       // nothing answers without a click: Enter and Space on a focused Allow, a click a script makes
@@ -1134,7 +1148,7 @@ describe('Jaffer UI end to end', () => {
     });
     const calls = () => page.evaluate(() => (window as any).__apCalls as { id: string; decision: string }[]);
     const push = (d: object) => page.evaluate((x) => (window as any).__event('claude.approvals', x), d);
-    const allow = '.now-card .ap-allow';
+    const allow = '.ap-slot .ap-allow';
     try {
       const a1 = { id: 'arm-1', sessionId: 'arm-sess', tool: 'Bash', detail: 'npm test', allowable: true, expiresAt: Date.now() + 15_000 };
       const a2 = { ...a1, id: 'arm-2', detail: 'rm -rf build' };
@@ -1146,6 +1160,8 @@ describe('Jaffer UI end to end', () => {
         const b = await page.$eval(allow, (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
         await page.mouse.click(b.x, b.y);
       };
+      expect(await textOf('.ap-slot .ap-count')).toBe('1 of 2');
+      expect(await page.locator('.ap-slot .ap-ask').count()).toBe(1); // one request at a time
       await clickNow(); // inside the arming delay: nothing
       await sleep(200);
       expect(await calls()).toEqual([]);
@@ -1157,7 +1173,7 @@ describe('Jaffer UI end to end', () => {
       expect(await calls()).toEqual([{ id: 'arm-1', decision: 'allow' }]);
       // the daemon takes the first away: the second shows, and its Allow arms afresh
       await push({ items: [a2] });
-      await page.waitForSelector(`.now-card .ap-ask[data-id="arm-2"] .ap-allow[aria-disabled="true"]`);
+      await page.waitForSelector(`.ap-slot .ap-ask[data-id="arm-2"] .ap-allow[aria-disabled="true"]`);
       await clickNow();
       await sleep(200);
       expect(await calls()).toHaveLength(1);
@@ -1167,15 +1183,15 @@ describe('Jaffer UI end to end', () => {
       expect((await calls())[1]).toEqual({ id: 'arm-2', decision: 'allow' });
       // a request that is not shown whole: no Allow anywhere, a word on why, Deny and "Answer in terminal" stay
       await push({ items: [{ ...a1, id: 'arm-3', detail: 'echo xxxxx… (+250 chars)', allowable: false }] });
-      await page.waitForSelector('.now-card .ap-ask[data-id="arm-3"]');
+      await page.waitForSelector('.ap-slot .ap-ask[data-id="arm-3"]');
       await sleep(900);
       expect(await page.locator('.ap-allow').count()).toBe(0);
-      expect(await textOf('.now-card .ap-why')).toMatch(/terminal/);
-      expect(await page.$$eval('.now-card .ap-btns button', (els) => els.map((e) => e.textContent))).toEqual(['Deny', 'Answer in terminal']);
+      expect(await textOf('.ap-slot .ap-why')).toMatch(/terminal/);
+      expect(await page.$$eval('.ap-slot .ap-btns button', (els) => els.map((e) => e.textContent))).toEqual(['Deny', 'Answer in terminal']);
       // the whole line wraps in the card: nothing of it is hidden
       await push({ items: [{ ...a1, id: 'arm-4', detail: `echo ${'word '.repeat(22)}`.trim() }] });
-      await page.waitForSelector('.now-card .ap-ask[data-id="arm-4"]');
-      expect(await page.$eval('.now-card .ap-detail', (el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace !== 'nowrap')).toBe(true);
+      await page.waitForSelector('.ap-slot .ap-ask[data-id="arm-4"]');
+      expect(await page.$eval('.ap-slot .ap-detail', (el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace !== 'nowrap')).toBe(true);
     } finally {
       await page.evaluate(() => {
         const w = window as any;
@@ -1184,6 +1200,183 @@ describe('Jaffer UI end to end', () => {
       await push({ items: [] });
     }
   }, 30_000);
+
+  it('agent cards and the request slot: one card per terminal in grid order, the focused and the needy expanded; a request shows in one fixed place with its terminal', async () => {
+    await endClaude();
+    await inject([]);
+    await cfgPatch({ panel: { open: true } });
+    const push = (d: object) => page.evaluate((x) => (window as any).__event('claude.approvals', x), d);
+    const rows = () => page.$$eval('.tm-card .tm-row', (els) => els.map((e) => [(e as HTMLElement).dataset.pane, (e as HTMLElement).dataset.state, e.hasAttribute('data-expanded'), !!e.querySelector('.now-card'), e.querySelector('.tm-n')?.textContent]));
+    const panes = () => page.$$eval('.panes > .pane', (els) => els.map((e) => (e as HTMLElement).dataset.pane ?? ''));
+    try {
+      for (const n of [2, 3]) {
+        await page.evaluate(() => (window as any).__menu('split-terminal'));
+        await until(async () => (await panes()).length === n, 10_000, `${n} terminals`);
+      }
+      const ids = await panes();
+      await page.evaluate(() => (window as any).__menu('focus-terminal-1'));
+      await inject([
+        { id: 'c-1', pane: ids[0], state: 'working', turnStartedAtAgo: 5_000, tool: { name: 'Bash', id: 'c1' } },
+        { id: 'c-3', pane: ids[2], state: 'needs-you', turnStartedAtAgo: 9_000, tool: { name: 'Bash', id: 'c3' } },
+      ]);
+      await until(async () => (await rows())[2]?.[1] === 'needs-you', 5_000, 'the third terminal to need the person');
+      expect(await rows()).toEqual([
+        [ids[0], 'working', true, true, '⌘1'],
+        [ids[1], 'none', false, false, '⌘2'],
+        [ids[2], 'needs-you', true, true, '⌘3'],
+      ]);
+      expect(await page.locator('.ap-slot').count()).toBe(0); // nothing waits: no slot
+      const a = { id: 'sl-1', sessionId: 'c-3', tool: 'Bash', detail: 'npm test', allowable: true, expiresAt: Date.now() + 15_000 };
+      await push({ items: [a, { ...a, id: 'sl-2', sessionId: 'nobody' }] });
+      await page.waitForSelector('.side-panel > .sp-handle + .ap-slot .ap-ask[data-id="sl-1"]');
+      expect(await textOf('.ap-slot .ap-who')).toMatch(/· ⌘3$/);
+      expect(await page.locator('.tm-row .ap-ask').count()).toBe(0);
+      // a request from no known terminal still shows, without a name
+      await push({ items: [{ ...a, id: 'sl-2', sessionId: 'nobody' }] });
+      await page.waitForSelector('.ap-slot .ap-ask[data-id="sl-2"]');
+      expect(await page.locator('.ap-slot .ap-who:visible, .ap-slot .ap-count:visible').count()).toBe(0);
+      // and Allow stays where it is when another request starts or stops waiting behind it
+      const allowAt = async () => (await page.locator('.ap-slot .ap-allow').boundingBox())!.y;
+      const alone = await allowAt();
+      await push({ items: [{ ...a, id: 'sl-2', sessionId: 'nobody' }, { ...a, id: 'sl-3' }] });
+      await until(async () => (await page.locator('.ap-slot .ap-count:visible').count()) === 1, 3_000, 'the count');
+      expect(await allowAt()).toBe(alone);
+      await push({ items: [{ ...a, id: 'sl-2', sessionId: 'nobody' }] });
+      await until(async () => (await page.locator('.ap-slot .ap-count:visible').count()) === 0, 3_000, 'the count to go');
+      expect(await allowAt()).toBe(alone);
+      // dragging across a card's text is a selection, never a reorder of the terminals
+      expect(await page.$eval('.tm-row .now-card .now-label', (e) => e.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false);
+      // the narrowest panel: every button of the slot stays inside it
+      await cfgPatch({ panel: { width: 220 } });
+      await sleep(400);
+      const panel = (await page.locator('.side-panel').boundingBox())!;
+      for (const b of await page.locator('.ap-slot button.ap-allow, .ap-slot button.ap-deny, .ap-slot button.ap-term').all()) {
+        const r = (await b.boundingBox())!;
+        expect(r.x).toBeGreaterThanOrEqual(panel.x);
+        expect(r.x + r.width).toBeLessThanOrEqual(panel.x + panel.width);
+      }
+    } finally {
+      await push({ items: [] });
+      await inject([]);
+      await cfgPatch({ panel: { width: 300 } });
+      for (const id of (await panes()).slice(1)) await page.evaluate((p) => window.jaffer.call('pane.close', { pane: p }), id);
+      await until(async () => (await panes()).length === 1, 10_000, 'one terminal again');
+    }
+  }, 40_000);
+
+  it('title status and terminal headers (1.8.0): with two terminals a status light names who needs you and focuses it, each terminal has a header with its task title, and the list is read once per turn start and end with the panel closed', async () => {
+    await endClaude();
+    await inject([]);
+    await closeHistory();
+    await cfgPatch({ panel: { open: true } });
+    const panes = () => page.$$eval('.panes > .pane', (els) => els.map((e) => (e as HTMLElement).dataset.pane ?? ''));
+    const focused = () => page.evaluate(() => (window as any).__jaffer.activePane() as string);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__stReal = w.jaffer.call;
+      w.__stReads = 0;
+      w.__st5h = 0;
+      w.__stWrites = 0;
+      w.jaffer.call = (m: string, p: unknown) => (m === 'claude.history' ? (w.__stReads++, Promise.resolve({ items: [{ id: 'st-2', cwd: '/work/app', title: 'Rate limit the invoices', startedAt: Date.now(), endedAt: Date.now(), durMs: 1 }] })) : (m === 'pty.write' && w.__stWrites++, m === 'claude.usage5h' && w.__st5h++, w.__stReal(m, p)));
+    });
+    const reads = () => page.evaluate(() => (window as any).__stReads as number);
+    try {
+      expect(await page.locator('.tb-status, .pn-chip[data-head]').count()).toBe(0); // one terminal: as before
+      await page.evaluate(() => (window as any).__menu('split-terminal'));
+      await until(async () => (await panes()).length === 2, 10_000, 'two terminals');
+      const [one, two] = await panes();
+      await page.evaluate(() => (window as any).__menu('focus-terminal-1'));
+      await inject([{ id: 'st-2', pane: two, state: 'needs-you', turns: 1, turnStartedAtAgo: 3_000, tool: { name: 'Bash', id: 's2' } }], { usd: 4, date: 'today' });
+      await until(async () => /needs you · 1 idle$/.test((await textOf('.tb-status')) ?? ''), 5_000, 'the status line');
+      expect(await page.getAttribute('.tb-status', 'data-level')).toBe('warn');
+      expect(await textOf('.tb-right [data-cost-chip]')).toMatch(/^Today ≈ \$4\.00/); // panel open: today
+      expect(await page.locator('.sp-foot .now-today').count()).toBe(0);
+      await until(async () => (await textOf(`.pn-chip[data-head] .pn-task`)) !== null && (await page.locator('.pn-chip[data-head] .pn-task', { hasText: 'Rate limit the invoices' }).count()) === 1, 5_000, 'the title in the header');
+      expect(await page.locator('.tm-row .tm-task', { hasText: 'Rate limit the invoices' }).count()).toBe(1);
+      expect(await page.$$eval('.pn-chip[data-head] .pn-n', (e) => e.map((x) => x.textContent))).toEqual(['⌘1', '⌘2']);
+      // the terminal's text starts below its header
+      const head = (await page.locator('.pane .pn-chip[data-head]').first().boundingBox())!;
+      const term = (await page.locator('.pane > .term').first().boundingBox())!;
+      expect(term.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+      await shot('40-status-headers');
+      // the ⌘ number never lies over a card's title, the focused card's included
+      await page.evaluate(() => (window as any).__menu('focus-terminal-2'));
+      await sleep(200);
+      const num = (await page.locator('.tm-row[data-focused] .tm-n').boundingBox())!;
+      const task = (await page.locator('.tm-row[data-focused] .tm-task').boundingBox())!;
+      expect(task.x + task.width).toBeLessThanOrEqual(num.x + 0.5);
+      await page.evaluate(() => (window as any).__menu('focus-terminal-1'));
+      const writes = await page.evaluate(() => (window as any).__stWrites as number);
+      await page.click('.tb-status');
+      await until(async () => (await focused()) === two, 3_000, 'the needy terminal to be focused');
+      expect(await page.evaluate(() => (window as any).__stWrites)).toBe(writes);
+      // panel closed: one read per turn start and per turn end, none while nothing changes
+      await inject([{ id: 'st-2', pane: two, state: 'idle', turns: 1 }]);
+      await cfgPatch({ panel: { open: false } });
+      await sleep(800);
+      const n = await reads();
+      const fiveHours = () => page.evaluate(() => (window as any).__st5h as number);
+      const f = await fiveHours();
+      await sleep(2_000);
+      expect(await reads()).toBe(n);
+      await inject([{ id: 'st-2', pane: two, state: 'working', turns: 2, turnStartedAtAgo: 100 }]);
+      await until(async () => (await reads()) === n + 1, 3_000, 'a read at the turn start');
+      await inject([{ id: 'st-2', pane: two, state: 'idle', turns: 2 }]);
+      await until(async () => (await reads()) === n + 2, 3_000, 'a read at the turn end');
+      expect(await fiveHours()).toBe(f); // nothing shows the last 5 hours with the panel closed: they are not read
+      expect(await textOf('.tb-right [data-cost-chip]') ?? '').not.toMatch(/^Today/); // panel closed: as before
+      // four terminals in a small window: every header keeps its ✕
+      for (const k of [3, 4]) {
+        await page.evaluate(() => (window as any).__menu('split-terminal'));
+        await until(async () => (await panes()).length === k, 10_000, `${k} terminals`);
+      }
+      await page.setViewportSize({ width: 640, height: 420 });
+      await sleep(500);
+      for (const x of await page.locator('.pn-chip[data-head] .pn-x').all()) expect(await x.isVisible()).toBe(true);
+      const boxes = await page.$$eval('.pane', (els) => els.map((p) => [p.getBoundingClientRect().right, p.querySelector('.pn-x')!.getBoundingClientRect().right]));
+      for (const [pane, x] of boxes) expect(x).toBeLessThanOrEqual(pane! + 0.5);
+      expect(one).toBeTruthy();
+    } finally {
+      await page.setViewportSize({ width: 1360, height: 860 });
+      await page.evaluate(() => ((window as any).jaffer.call = (window as any).__stReal));
+      await inject([]);
+      for (const id of (await panes()).slice(1)) await page.evaluate((p) => window.jaffer.call('pane.close', { pane: p }), id);
+      await until(async () => (await panes()).length === 1, 10_000, 'one terminal again');
+      await cfgPatch({ panel: { open: true } });
+    }
+  }, 60_000);
+
+  it('Jaffer HUD (1.8.0): picking it marks the window and nothing in it animates with Animations off; Settings keeps Reinstall quiet while the hooks are on', async () => {
+    await closeHistory();
+    const before = (await page.evaluate(() => window.jaffer.call('config.get'))).appearance;
+    const connected = (await page.evaluate(() => window.jaffer.call('setup.claude.status')))?.hooks;
+    try {
+      await cfgPatch({ appearance: { theme: 'jaffer-hud', autoTheme: 'off', animations: false } });
+      await until(async () => (await page.getAttribute('html', 'data-theme-id')) === 'jaffer-hud', 5_000, 'the theme mark');
+      expect(await page.$eval('.side-panel', (e) => getComputedStyle(e).borderTopLeftRadius)).toBe('4px');
+      await sleep(1_500); // (the switch's own short transitions end)
+      expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a: any) => `${a.animationName ?? a.transitionProperty} on ${(a.effect?.target as Element | null)?.getAttribute('class')}`))).toEqual([]);
+      await shot('42-hud');
+      await page.evaluate(() => window.jaffer.call('setup.claude.install', {}));
+      await page.keyboard.press('Meta+,');
+      await page.waitForSelector('.settings');
+      await page.click('.settings-nav button:has-text("Claude Code")');
+      const re = page.locator('.settings button', { hasText: 'Reinstall' });
+      await re.waitFor();
+      expect(await re.getAttribute('class')).not.toContain('primary');
+      const field = (await page.locator('.settings .field').first().boundingBox())!;
+      const box = (await page.locator('.settings .ob-checks li').first().boundingBox())!;
+      expect(Math.abs(box.x - field.x)).toBeLessThanOrEqual(1);
+      const nav = (await page.locator('.settings-nav button', { hasText: 'Privacy and permissions' }).boundingBox())!;
+      expect(nav.height).toBeLessThanOrEqual(31);
+      await shot('42b-settings');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.settings', { state: 'detached' });
+    } finally {
+      await cfgPatch({ appearance: before });
+      if (!connected) await page.evaluate(() => window.jaffer.call('setup.claude.remove', {}));
+    }
+  }, 40_000);
 
   it('the editing chip: the file Claude is writing, beside the ring; a click shows it in Finder', async () => {
     await endClaude();
@@ -2254,14 +2447,19 @@ describe('Jaffer UI end to end', () => {
     const turn = (state: string) => page.evaluate((st) => { const now = Date.now(); (window as any).__event('claude.state', { sessions: [{ id: 'hist-turn', state: st, since: now, turnStartedAt: now - 2000, startedAt: now - 60_000, calls: [], counts: {}, files: [], subagents: [], turns: 1 }] }); }, state);
 
     if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-search input');
-    expect(await page.getAttribute('.sp-convos .conv-search input', 'placeholder')).toBe('Search titles and folders');
+    await openHistory();
+    await closeHistory();
     await page.click('.term');
     const before = await termText();
-    // the refresh button reads the list again: the three planted ones, newest first, by day
+    // opening reads the list, and the refresh button reads it again: the three planted ones, newest first, by day
+    await sleep(400); // (the read of the panel that just opened)
+    await page.evaluate(() => ((window as any).__histCalls = 0));
+    await openHistory();
+    expect(await page.getAttribute('.sp-convos .conv-search input', 'placeholder')).toBe('Search titles and folders');
+    await until(async () => (await histCalls()) === 1, 3_000, 'a read on open');
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await mine()).length === 3, 5_000, 'the three planted conversations');
-    expect(await histCalls()).toBe(1);
+    expect(await histCalls()).toBe(2);
     const rows = await mine();
     expect(rows.map((r) => r.id)).toEqual([sid(71), sid(72), sid(73)]);
     expect([rows[0]!.day, rows[1]!.day]).toEqual(['Today', 'Yesterday']);
@@ -2280,12 +2478,15 @@ describe('Jaffer UI end to end', () => {
     await page.evaluate(() => window.jaffer.call('config.patch', { claude: { showCost: false } }));
     await until(async () => (await mine()).every((r) => !r.text.includes('≈')), 5_000, 'the cost to go');
     await page.evaluate(() => window.jaffer.call('config.patch', { claude: { showCost: true } }));
+    await openHistory();
     await page.click('.sp-convos .conv-refresh'); // (the daemon reads token costs only with the switch on)
     await until(async () => (await mine()).some((r) => r.text.includes('≈')), 5_000, 'the cost back');
     // the search filters by folder and by title; Enter resumes the selected one and gives the keyboard back to the terminal
+    await openHistory();
     await page.click('.sp-convos .conv-search input');
     await page.keyboard.type('TITLE OF HIST-C');
     await until(async () => (await mine()).length === 1 && (await mine())[0]!.id === sid(73), 3_000, 'the title filter');
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', '');
     await page.keyboard.type('proj-b');
     await until(async () => (await mine()).length === 1, 3_000, 'the filter');
@@ -2297,7 +2498,9 @@ describe('Jaffer UI end to end', () => {
     expect(await focused()).toBe('terminal');
     expect(await written()).toBe(copiesBefore); // (typed, not copied)
     // ↑/↓ move the selection, Enter copies it
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'hist-proj');
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await until(async () => (await mine()).length === 3, 3_000, 'the three again');
     expect((await mine()).map((r) => r.sel)).toEqual([true, false, false]);
@@ -2310,30 +2513,37 @@ describe('Jaffer UI end to end', () => {
     await page.keyboard.press('Enter');
     await until(async () => (await typedLast()) === resumes(73), 3_000, 'Enter on the selected row');
     // a click resumes too; the row's copy button copies the same line and types nothing
+    await openHistory();
     await page.locator(`.sp-convos .conv-row[data-id="${sid(71)}"]`).click();
     await until(async () => (await typedLast()) === resumes(71), 3_000, 'the click to resume');
     let typed = await typedCount();
+    await openHistory();
     await page.locator(`.sp-convos .conv-item:has(.conv-row[data-id="${sid(72)}"]) .conv-copy`).click();
     await until(async () => (await clipLast()) === resumes(72).slice(4, -1), 3_000, 'the copy button');
     await toastSaid('Copied. Paste it in the terminal.');
     expect(await typedCount()).toBe(typed);
     // a second click before the shell has started the first line types nothing and says so
     await page.evaluate(() => void ((window as any).__noStart = true));
+    await openHistory();
     await page.locator(`.sp-convos .conv-row[data-id="${sid(71)}"]`).click();
     await until(async () => (await typedCount()) === typed + 1, 3_000, 'the first click to type');
+    await openHistory();
     await page.locator(`.sp-convos .conv-row[data-id="${sid(72)}"]`).click();
     await toastSaid('Already resuming…');
     expect(await typedCount()).toBe(typed + 1);
     await page.evaluate(() => { const w = window as any; w.__noStart = false; w.__event('pty.start', { pane: 'main', cmd: 'claude' }); w.__event('pty.command', { pane: 'main', cmd: 'claude', exit: 0, durMs: 1 }); });
     typed = await typedCount();
     // Esc gives the keyboard back to the terminal
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Escape');
     expect(await focused()).toBe('terminal');
     // Tab to a row (past the first row and its copy, name, (1.4.0) tag and hide, pin and (1.3.0) trash buttons; 1.2.0: the folder chips sit between the search and the rows):
     // Enter resumes THAT row; ↑/↓ go on from the focused row; Shift+Tab to the refresh button: Enter refreshes and types nothing
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'hist-proj');
     await until(async () => (await mine()).length === 3, 3_000, 'the three for Tab');
+    await openHistory();
     await page.focus(`.sp-convos .conv-row[data-id="${sid(71)}"]`);
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.classList.contains('conv-copy'))).toBe(true);
@@ -2352,6 +2562,7 @@ describe('Jaffer UI end to end', () => {
     expect((await mine()).map((r) => r.sel)).toEqual([false, true, false]);
     await page.keyboard.press('Enter');
     await until(async () => (await typedLast()) === resumes(72), 3_000, 'Enter on the focused second row to resume it');
+    await openHistory();
     await page.focus(`.sp-convos .conv-row[data-id="${sid(71)}"]`);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
@@ -2361,6 +2572,7 @@ describe('Jaffer UI end to end', () => {
     await until(async () => (await typedLast()) === resumes(73), 3_000, 'Enter on the row the arrows reached');
     const copied = await written();
     typed = await typedCount();
+    await openHistory();
     const reads = await histCalls();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Shift+Tab');
@@ -2375,36 +2587,47 @@ describe('Jaffer UI end to end', () => {
     await sleep(300);
     expect(await written()).toBe(copied);
     expect(await typedCount()).toBe(typed);
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', '');
     // a bad id from the daemon is refused: nothing typed or copied, an error says so
     const copies = await written();
     await stub('bad');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-row[data-id="x; rm -rf ~"]');
+    await openHistory();
     await page.click('.sp-convos .conv-row[data-id="x; rm -rf ~"]');
     await toastSaid('no valid id');
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Enter');
     await sleep(300);
     expect(await written()).toBe(copies);
+    await openHistory();
     await page.locator('.sp-convos .conv-copy').first().click();
     await sleep(300);
     expect(await written()).toBe(copies);
     expect(await typedCount()).toBe(typed);
     // empty, failing and slow
     await stub('empty');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => ((await page.textContent('.sp-convos .conv-list')) ?? '').includes('No Claude Code conversations found.'), 3_000, 'the empty state');
     await stub('fail');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await toastSaid('history is broken');
     await until(async () => ((await page.textContent('.sp-convos .conv-note')) ?? '').includes('history is broken'), 3_000, 'the error in the panel');
     await stub('slow');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-refresh[data-busy]');
     await page.waitForSelector('.sp-convos .conv-refresh[data-busy]', { state: 'detached' });
     expect(await page.textContent('.sp-convos .conv-list')).not.toContain('history is broken'); // (a good answer clears the error)
     await stub(null);
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await mine()).length === 3, 5_000, 'the real list again');
     // a finished turn (working → idle) reads it again, once
@@ -2416,7 +2639,8 @@ describe('Jaffer UI end to end', () => {
     await until(async () => (await histCalls()) === n + 1, 3_000, 'a read after the turn');
     await sleep(300);
     expect(await histCalls()).toBe(n + 1);
-    // closed, the panel reads nothing (not even after a turn)
+    // list and panel closed: nothing is read (not even after a turn)
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Meta+b');
     await page.waitForSelector('.side-panel', { state: 'detached' });
@@ -2425,28 +2649,26 @@ describe('Jaffer UI end to end', () => {
     await turn('idle');
     await sleep(1500);
     expect(await histCalls()).toBe(n);
-    // ⇧⌘O (the menu, the menu bar's All Past Conversations…) opens it with the search focused, and it reads the list
+    // ⇧⌘O (the menu, the menu bar's All Past Conversations…) opens the list over the window, the panel stays closed
     await menu('history');
-    await page.waitForSelector('.side-panel .conv-search input');
+    await page.waitForSelector('.modal .conv-search input');
     await until(async () => (await focused()) === 'search', 3_000, 'the search to take the keyboard');
-    expect((await page.evaluate(() => window.jaffer.call('config.get'))).panel.open).toBe(true);
+    expect((await page.evaluate(() => window.jaffer.call('config.get'))).panel.open).toBe(false);
     await until(async () => (await histCalls()) === n + 1, 3_000, 'a read on open');
-    await until(async () => (await mine()).length === 3, 5_000, 'the list in the reopened panel');
+    await until(async () => (await mine()).length === 3, 5_000, 'the list over the window');
     // open already: ⇧⌘O only focuses the search (no second read)
-    await page.click('.term');
     await menu('history');
     await until(async () => (await focused()) === 'search', 3_000, 'the search to take the keyboard again');
     await sleep(300);
     expect(await histCalls()).toBe(n + 1);
-    // ⌘B reopening it later does not take the keyboard from the terminal
+    await closeHistory();
+    // ⌘B reopening the panel does not take the keyboard from the terminal
     await page.click('.term');
     await page.keyboard.press('Meta+b');
-    await page.waitForSelector('.side-panel', { state: 'detached' });
-    await page.keyboard.press('Meta+b');
-    await page.waitForSelector('.side-panel .conv-search input');
+    await page.waitForSelector('.side-panel .sp-foot');
     await sleep(300);
     expect(await focused()).toBe('terminal');
-    // no overlay is left of it, the palette still has it, and nothing was ever typed
+    // nothing is left of the list, the palette still has it, and nothing was ever typed
     expect(await page.locator('.hist-list, .modal').count()).toBe(0);
     await page.evaluate(() => { const w = window as any; w.jaffer.call = w.__histReal; });
     await page.evaluate(() => (window as any).__event('claude.state', { sessions: [] }));
@@ -2460,6 +2682,7 @@ describe('Jaffer UI end to end', () => {
     await page.keyboard.press('Escape');
     await sleep(500);
     expect(await termText()).toBe(before);
+    await closeHistory();
   }, 60_000);
 
   it('resume on a click (1.1.1), in a real bash: the exact line at an idle prompt (same folder; `cd` into a folder with a space and a quote), Ctrl-U clears a half-typed line, a running command or Claude gets nothing typed (copied, and why), the copy button, Enter, the title shown', async () => {
@@ -2488,13 +2711,17 @@ describe('Jaffer UI end to end', () => {
     const running = (cmd: string) => until(async () => (await blocks()).find((b) => b.cmd === cmd && b.endedAt === undefined), 10_000, `${cmd} to run`);
 
     // a `claude` that only says where it ran and with what (never the real one)
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await enter(`claude() { echo "RESUMED:$PWD:$*"; }`);
     await enter(`cd '${here}'`);
     await ended(`cd '${here}'`);
     if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+    await openHistory();
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-refresh');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await row(81).count()) === 1 && (await row(82).count()) === 1, 5_000, 'the two planted conversations');
     // the title is the row's first line; the folder below it
@@ -2502,26 +2729,32 @@ describe('Jaffer UI end to end', () => {
     expect(await row(82).textContent()).toContain("resume it's odd");
 
     // idle, same folder: exactly `claude --resume <id>` runs, the toast says so, the keyboard goes to the terminal
+    await openHistory();
     await row(81).click();
     await ended(lineFor(81));
     await until(async () => (await count(resumed(here, 81))) === 1, 5_000, 'claude to run in the same folder');
     await toastSaid('Resuming…');
     expect(await page.evaluate(() => document.activeElement?.classList.contains('xterm-helper-textarea'))).toBe(true);
     // idle, another folder (a space and a quote in it): the shell really goes there first
+    await openHistory();
     await row(82).click();
     await ended(lineFor(82, odd));
     await until(async () => (await count(resumed(odd, 82))) === 1, 5_000, 'claude to run in the odd folder');
     // a half-typed line is cleared first: what runs is exactly the resume line
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.type('echo JUNK ', { delay: 4 });
+    await openHistory();
     await row(81).click();
     await ended(lineFor(81, here));
     await until(async () => (await count(resumed(here, 81))) === 2, 5_000, 'the resume after Ctrl-U');
     expect(await flat()).not.toContain('JUNK cd');
     // the cursor at the start of a half-typed line: the whole line still goes (Ctrl-E first, then Ctrl-U)
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.type('echo JUNK', { delay: 4 });
     await page.keyboard.press('Control+a');
+    await openHistory();
     await row(82).click();
     await ended(lineFor(82, odd));
     await until(async () => (await count(resumed(odd, 82))) === 2, 5_000, 'the resume with the cursor at the start');
@@ -2529,20 +2762,26 @@ describe('Jaffer UI end to end', () => {
     // a double click types once
     const typedBlocks = async () => (await blocks()).filter((b) => b.cmd?.includes('--resume')).length;
     const nBlocks = await typedBlocks();
+    await openHistory();
     await row(81).dblclick();
     await until(async () => (await count(resumed(here, 81))) === 3, 5_000, 'the resume after a double click');
     await sleep(1500);
     expect(await count(resumed(here, 81))).toBe(3);
     expect(await typedBlocks()).toBe(nBlocks + 1);
     // Enter on the selected row (the search filters by title) resumes too
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'odd one');
+    await openHistory();
     await until(async () => (await page.locator('.sp-convos .conv-row').count()) === 1, 3_000, 'the title filter');
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Enter');
     await until(async () => (await count(resumed(odd, 82))) === 3, 5_000, 'Enter to resume');
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', '');
     // the copy button copies the same line (with the cd here, the shell being in the odd folder) and types nothing
     let before = await termText();
+    await openHistory();
     await page.locator(`.sp-convos .conv-item:has(.conv-row[data-id="${sid(81)}"]) .conv-copy`).click();
     await until(async () => (await clipLast()) === lineFor(81, here), 3_000, 'the copy button');
     await toastSaid('Copied. Paste it in the terminal.');
@@ -2550,34 +2789,41 @@ describe('Jaffer UI end to end', () => {
     expect(await termText()).toBe(before);
 
     // a command runs: nothing is typed, the line is copied and the toast names the command
+    await closeHistory();
     await page.click('.term');
     await enter('sleep 31');
     await running('sleep 31');
     before = await termText();
+    await openHistory();
     await row(81).click();
     await until(async () => (await clipLast()) === lineFor(81, here), 3_000, 'the copy while busy');
     await toastSaid('sleep 31 is running: command copied');
     await sleep(400);
     expect(await termText()).toBe(before);
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await ended('sleep 31');
     // Claude runs (resumed by a click, so after a cd into the folder with a space and a quote): nothing is typed, the line is copied and
     // the toast says to quit it first
     await enter(`claude() { echo CLAUDE-UP; sleep 30; }`);
+    await openHistory();
     await row(81).click();
     await running(lineFor(81, here));
     await until(async () => (await count('CLAUDE-UP')) >= 1, 5_000, 'the stand-in claude');
     before = await termText();
+    await openHistory();
     await row(82).click();
     await until(async () => (await clipLast()) === lineFor(82), 3_000, 'the copy while Claude runs'); // (the shell says its folder at a prompt: still the odd one)
     await toastSaid('Claude is already running here: quit it first (/exit)');
     await sleep(400);
     expect(await termText()).toBe(before);
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await until(async () => !(await blocks()).some((b) => b.cmd === lineFor(81, here) && b.endedAt === undefined), 10_000, 'the stand-in to end');
     await enter('unset -f claude');
+    await closeHistory();
   }, 60_000);
 
   it('end and resume (1.6.6): a click on a past conversation while Claude idles at its prompt asks first (Cancel types nothing); End and resume types /exit, waits for the shell and then resumes; a working Claude only gets the copy', async () => {
@@ -2600,23 +2846,29 @@ describe('Jaffer UI end to end', () => {
     };
 
     // a `claude` that ends when it reads /exit, and says where --resume ran (never the real one); the shell in the folder
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await enter('claude() { if [ "$1" = --resume ]; then echo "RESUMED:$PWD:$*"; else echo CLAUDE-UP$((8+1)); while IFS= read -r l; do [ "$l" = /exit ] && break; done; echo CLAUDE-GONE$((8+1)); fi; }');
     await enter(`cd '${here}'`);
     await ended(`cd '${here}'`);
     if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+    await openHistory();
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-refresh');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await row.count()) === 1, 5_000, 'the planted conversation');
 
     // Claude idles at its prompt: the click asks, and nothing is typed
+    await closeHistory();
     await page.click('.term');
     await enter('claude');
     await running('claude');
     await until(async () => (await count('CLAUDE-UP9')) >= 1, 5_000, 'the stand-in claude');
     await idleClaude('endres-1');
     let before = await termText();
+    await openHistory();
     await row.click();
     await page.waitForSelector('.pn-confirm[aria-label="End this conversation and resume another?"]');
     expect(await page.textContent('.pn-confirm')).toContain('End and resume me');
@@ -2631,6 +2883,7 @@ describe('Jaffer UI end to end', () => {
     // End and resume: /exit ends it, then the resume line runs at the idle prompt
     const resumeBlocks = async () => (await blocks()).filter((b) => b.cmd === `claude --resume ${sid}`).length;
     const resumeBefore = await resumeBlocks();
+    await openHistory();
     await row.click();
     await page.locator('.pn-confirm button', { hasText: 'End and resume' }).click();
     await until(async () => (await count('CLAUDE-GONE9')) === 1, 8_000, 'the stand-in to end');
@@ -2638,6 +2891,7 @@ describe('Jaffer UI end to end', () => {
     expect(await resumeBlocks()).toBe(resumeBefore + 1);
 
     // a working Claude: no question, the line is copied and the toast says to quit it first
+    await closeHistory();
     await page.click('.term');
     await enter('claude');
     await running('claude');
@@ -2647,11 +2901,13 @@ describe('Jaffer UI end to end', () => {
     await until(async () => (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions.some((x: any) => x.id === 'endres-2' && x.state === 'working'), 5_000, 'the session to work');
     await sleep(600); // (the window learns of the state from the daemon's push)
     before = await termText();
+    await openHistory();
     await row.click();
     await toastSaid('Claude is already running here: quit it first (/exit)');
     expect(await page.locator('.pn-confirm').count()).toBe(0);
     await sleep(400);
     expect(await termText()).toBe(before);
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.type('/exit');
     await page.keyboard.press('Enter');
@@ -2660,7 +2916,9 @@ describe('Jaffer UI end to end', () => {
     // leave nothing behind for the removal tests, which count what is listed
     await sendHook('SessionEnd', { session_id: 'endres-2' });
     fs.rmSync(dir, { recursive: true, force: true });
+    await openHistory();
     await until(async () => ((await row.count()) === 0 ? true : (await page.click('.sp-convos .conv-refresh'), false)), 10_000, 'the planted conversation to leave the list'); // (a read in flight can still bring it back: read again)
+    await closeHistory();
   }, 60_000);
 
   it('past conversations, 1.2.0: a name (pencil, F2) kept in history.names wins in the rows and the search, a pin (the Pinned group, an older one read through include), folder chips, cost by folder, ⇧⌘R resumes the newest of the folder, the palette finds one by its name and Enter resumes it; a running command gets nothing typed', async () => {
@@ -2697,18 +2955,24 @@ describe('Jaffer UI end to end', () => {
     const clipLast = () => page.evaluate(() => (window as any).__powerClip.written.at(-1));
 
     // a `claude` that only says where it ran and with what (never the real one), the shell in the alpha folder
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await enter(`claude() { echo "RESUMED:$PWD:$*"; }`);
     await enter(`cd '${alpha}'`);
     await ended(`cd '${alpha}'`);
     if (!(await cfgNow()).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+    await openHistory();
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-refresh');
     await refresh('the planted conversations', async () => (await row(91).count()) === 1 && (await row(92).count()) === 1 && (await row(93).count()) === 1);
 
     // the pencil names a row in place: empty at first (the title is only the placeholder, never written as a name); Enter keeps it
+    await openHistory();
     await item(92).hover();
+    await openHistory();
     await item(92).locator('.conv-name-btn').click();
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-rename');
     expect(await page.evaluate(() => document.activeElement?.classList.contains('conv-rename'))).toBe(true);
     expect(await page.inputValue('.sp-convos .conv-rename')).toBe('');
@@ -2726,14 +2990,21 @@ describe('Jaffer UI end to end', () => {
     expect(onDisk).toContain('Deploy fix');
     expect(onDisk).not.toMatch(/Alpha second|SECRET|Beta only/);
     // the search finds it by the name, and by the title it had
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'deploy');
+    await openHistory();
     await until(async () => (await page.locator('.sp-convos .conv-row').count()) === 1 && (await row(92).count()) === 1, 3_000, 'the name found');
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'alpha second');
+    await openHistory();
     await until(async () => (await page.locator('.sp-convos .conv-row').count()) === 1 && (await row(92).count()) === 1, 3_000, 'the title still found');
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', '');
     // F2 on the selected row; Esc cancels (nothing kept), the keyboard back on the row
+    await openHistory();
     await row(93).focus();
     await page.keyboard.press('F2');
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-rename');
     await page.keyboard.type('Not kept');
     await page.keyboard.press('Escape');
@@ -2742,13 +3013,16 @@ describe('Jaffer UI end to end', () => {
     expect((await cfgNow()).history.names).toEqual([`${sid(92)} Deploy fix`]);
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.id)).toBe(sid(93));
     // an empty name removes it; then named again
+    await openHistory();
     await row(92).focus();
     await page.keyboard.press('F2');
     expect(await page.inputValue('.sp-convos .conv-rename')).toBe('Deploy fix');
+    await openHistory();
     await page.fill('.sp-convos .conv-rename', '');
     await page.keyboard.press('Enter');
     await until(async () => (await nameOf(92)) === 'Alpha second', 3_000, 'the title back');
     expect((await cfgNow()).history.names).toEqual([]);
+    await openHistory();
     await row(92).focus();
     await page.keyboard.press('F2');
     await page.keyboard.type('Deploy fix');
@@ -2756,9 +3030,12 @@ describe('Jaffer UI end to end', () => {
     await until(async () => (await nameOf(92)) === 'Deploy fix', 3_000, 'named again');
 
     // the star pins: a "Pinned" group above the days, kept in history.pinned
+    await openHistory();
     await item(91).hover();
+    await openHistory();
     await item(91).locator('.conv-pin').click();
     await until(async () => (await groupOf(91)) === 'Pinned', 3_000, 'the Pinned group');
+    await openHistory();
     expect(await page.locator('.sp-convos .conv-day-label').first().textContent()).toBe('Pinned');
     expect(await item(91).locator('.conv-pin').getAttribute('aria-pressed')).toBe('true');
     expect((await cfgNow()).history.pinned).toEqual([sid(91)]);
@@ -2769,36 +3046,45 @@ describe('Jaffer UI end to end', () => {
       fs.writeFileSync(f, JSON.stringify({ type: 'user', cwd: '/p12/fill', timestamp: new Date(T - 600_000).toISOString(), message: { role: 'user', content: 'filler' } }) + '\n');
       fs.utimesSync(f, (T - 600_000 + k) / 1000, (T - 600_000 + k) / 1000);
     }
+    await openHistory();
     await refresh('the old one out of the 50 newest', async () => (await row(94).count()) === 0 && (await page.locator('.sp-convos .conv-row[data-id$="-ffff-4fff-8fff-ffffffffffff"]').count()) > 0);
     await patch({ history: { pinned: [sid(94), sid(91)] } });
     await refresh('the pinned old one listed', async () => (await row(94).count()) === 1);
     expect(await groupOf(94)).toBe('Pinned');
     expect(await nameOf(94)).toBe('Old beta');
     expect(await page.$$eval('.sp-convos .conv-day:first-child .conv-row', (r) => r.map((x) => (x as HTMLElement).dataset.id))).toEqual([sid(91), sid(94)]); // (newest first)
+    await openHistory();
     await item(94).hover();
+    await openHistory();
     await item(94).locator('.conv-pin').click();
     await until(async () => JSON.stringify((await cfgNow()).history.pinned) === JSON.stringify([sid(91)]), 3_000, 'unpinned');
     fs.rmSync(fill, { recursive: true, force: true });
+    await openHistory();
     await refresh('the fillers gone', async () => (await page.locator('.sp-convos .conv-row[data-id$="-ffff-4fff-8fff-ffffffffffff"]').count()) === 0 && (await row(94).count()) === 1);
 
     // the folder chips: All and the most used folders; one filters the list (memory only)
     expect(await page.getAttribute('.sp-convos .conv-chip >> nth=0', 'aria-pressed')).toBe('true');
     expect(await page.textContent('.sp-convos .conv-chip >> nth=0')).toBe('All');
+    await openHistory();
     await page.click(`.sp-convos .conv-chip[data-cwd="${beta}"]`);
     await until(async () => (await page.getAttribute(`.sp-convos .conv-chip[data-cwd="${beta}"]`, 'aria-pressed')) === 'true', 3_000, 'the beta chip');
     expect(await page.textContent(`.sp-convos .conv-chip[data-cwd="${beta}"]`)).toBe('p12-beta');
     expect((await page.$$eval('.sp-convos .conv-row', (r) => r.map((x) => (x as HTMLElement).dataset.id))).sort()).toEqual([sid(93), sid(94)]);
+    await openHistory();
     await page.click('.sp-convos .conv-chip >> nth=0');
     await until(async () => (await row(92).count()) === 1, 3_000, 'All again');
 
     // cost by folder: today and this week, from the 30 newest; only with the cost switch
+    await openHistory();
     await page.click('.sp-convos .conv-cost-toggle');
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-costs');
     const costs = (await page.textContent('.sp-convos .conv-costs')) ?? '';
     expect(costs).toMatch(/Folder\s*Today\s*This week/);
     expect(costs).toMatch(/p12-alpha\s*≈ \$0\.\d\d\s*≈ \$0\.\d\d/);
     expect(costs).toContain('from the 30 newest conversations');
     await patch({ claude: { showCost: false } });
+    await openHistory();
     await until(async () => (await page.locator('.sp-convos .conv-cost-toggle, .sp-convos .conv-costs').count()) === 0, 3_000, 'cost by folder gone');
     await patch({ claude: { showCost: true } });
 
@@ -2812,6 +3098,7 @@ describe('Jaffer UI end to end', () => {
     expect(await count(resumed(alpha, 92))).toBe(1);
     expect(await resumeBlocks()).toBe(typedBefore + 1);
     // a command runs: nothing typed, the line copied and why
+    await closeHistory();
     await page.click('.term');
     await enter('sleep 31');
     await until(async () => (await blocks()).find((b) => b.cmd === 'sleep 31' && b.endedAt === undefined), 10_000, 'sleep 31 to run');
@@ -2821,6 +3108,7 @@ describe('Jaffer UI end to end', () => {
     await toastSaid('sleep 31 is running: command copied');
     await sleep(400);
     expect(await termText()).toBe(screen);
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await ended('sleep 31');
@@ -2842,10 +3130,12 @@ describe('Jaffer UI end to end', () => {
     expect(await page.evaluate(() => document.activeElement?.classList.contains('xterm-helper-textarea'))).toBe(true);
     expect(await resumeBlocks()).toBe(typedBefore + 2);
 
+    await closeHistory();
     await page.click('.term');
     await enter('unset -f claude');
     await patch({ history: { names: [], pinned: [] } });
     for (const proj of ['-p12-alpha', '-p12-beta', '-p12-old']) fs.rmSync(path.join(env.userHome, '.claude', 'projects', proj), { recursive: true, force: true });
+    await closeHistory();
   }, 90_000);
 
   it('past conversations, 1.2.0 review: ⇧⌘R reads the list first (a stale list never resumes an older one; a failed read uses the last list), the palette reads it at every open and names a row without a title by its folder, rows keep the keyboard across a refresh and a pin, Tab goes search → chips → rows, nothing overflows a 220 px panel', async () => {
@@ -2881,16 +3171,21 @@ describe('Jaffer UI end to end', () => {
     });
     const reads = () => page.evaluate(() => (window as any).__revReads as number);
 
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Control+c');
     await enter(`claude() { echo "RESUMED:$PWD:$*"; }`);
     await enter(`cd '${gamma}'`);
     await ended(`cd '${gamma}'`);
     if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+    await openHistory();
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-refresh');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await row(95).count()) === 1, 5_000, 'the gamma conversation');
     // the panel closes: its list stays in the window's memory, and grows stale
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Meta+b');
     await page.waitForSelector('.side-panel', { state: 'detached' });
@@ -2927,13 +3222,18 @@ describe('Jaffer UI end to end', () => {
     await page.waitForSelector('.palette', { state: 'detached' });
 
     // the panel again: Tab from the search reaches the first chip, then the rows
+    await closeHistory();
     await page.click('.term');
     await page.keyboard.press('Meta+b');
-    await page.waitForSelector('.side-panel .sp-convos .conv-search input');
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-search input');
+    await openHistory();
     await until(async () => (await row(97).count()) === 1 && (await page.locator('.sp-convos .conv-chip').count()) >= 3, 5_000, 'the list and its chips');
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.matches('.conv-chip') && document.activeElement.textContent)).toBe('All');
+    await openHistory();
     const chips = await page.locator('.sp-convos .conv-chip').count();
     for (let k = 0; k < chips; k++) await page.keyboard.press('Tab'); // (the other chips, then Cost by folder)
     expect((await active()).cls).toContain('conv-cost-toggle');
@@ -2943,6 +3243,7 @@ describe('Jaffer UI end to end', () => {
     expect((await active()).cls).toContain('conv-row');
 
     // a refresh with a newer conversation above keeps the keyboard on the same row
+    await openHistory();
     await row(96).focus();
     plant(98, '-p12-gamma', gamma, 'Gamma newest', T - 1_000);
     await page.evaluate(() => (document.querySelector('.sp-convos .conv-refresh') as HTMLElement).click());
@@ -2966,9 +3267,13 @@ describe('Jaffer UI end to end', () => {
     // a 220 px panel: nothing overflows, the cost figures are whole, the hidden row buttons leave the row its width
     await patch({ panel: { width: 220 } });
     await until(async () => Math.round((await page.locator('.side-panel').boundingBox())!.width) <= 222, 3_000, 'the narrow panel');
+    await openHistory();
     await page.click('.sp-convos .conv-cost-toggle');
+    await openHistory();
     await page.click('.sp-convos .st-toggle'); // (1.4.0: the storage view must fit too)
+    await openHistory();
     await page.waitForSelector('.sp-convos .conv-costs');
+    await openHistory();
     await page.waitForSelector('.sp-convos .st-row');
     await until(async () => ((await page.textContent('.sp-convos .conv-costs')) ?? '').includes('≈ $90'), 3_000, 'the wide figure');
     const fit = await page.evaluate(() => {
@@ -2988,15 +3293,49 @@ describe('Jaffer UI end to end', () => {
     expect(fit.cells).toBeGreaterThan(0);
     expect(fit.clipped).toEqual([]);
     expect(fit.rowShare).toBeGreaterThan(0.9);
+    await openHistory();
     await page.click('.sp-convos .conv-cost-toggle');
+    await openHistory();
     await page.click('.sp-convos .st-toggle');
     await patch({ panel: { width: 300 } });
 
     await page.evaluate(() => { const w = window as any; w.jaffer.call = w.__revReal; });
+    await closeHistory();
     await page.click('.term');
     await enter('unset -f claude');
     for (const proj of ['-p12-gamma', '-p12-delta']) fs.rmSync(path.join(env.userHome, '.claude', 'projects', proj), { recursive: true, force: true });
+    await closeHistory();
   }, 90_000);
+
+  it('past conversations open over the window (1.8.0): ⇧⌘O, the panel’s button and the menu open them with the search focused; Esc in a name or a menu closes only that; closing gives the terminal the keyboard', async () => {
+    await endClaude();
+    await cfgPatch({ panel: { open: true } });
+    await closeHistory();
+    expect(await page.locator('.modal .sp-convos').count()).toBe(0);
+    const inSearch = () => page.evaluate(() => !!document.activeElement?.matches('.conv-search input'));
+    const inTerminal = () => page.evaluate(() => !!document.activeElement?.classList.contains('xterm-helper-textarea'));
+    await page.click('.sp-foot .sp-history');
+    await page.waitForSelector('.modal .sp-convos');
+    await until(inSearch, 3_000, 'the search to have the keys');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.modal .sp-convos', { state: 'detached' });
+    await until(inTerminal, 3_000, 'the terminal to have the keys again');
+    await page.evaluate(() => (window as any).__menu('history'));
+    await until(async () => (await page.locator('.modal .conv-row').count()) > 0, 5_000, 'the rows');
+    await page.locator('.modal .conv-row').first().focus();
+    await page.keyboard.press('F2');
+    await page.waitForSelector('.modal .conv-rename');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.modal .conv-rename', { state: 'detached' });
+    expect(await page.locator('.modal .sp-convos').count()).toBe(1);
+    await page.locator('.modal .conv-item').first().locator('button[title="Tags"]').click();
+    await page.waitForSelector('.conv-tagmenu');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.conv-tagmenu', { state: 'detached' });
+    expect(await page.locator('.modal .sp-convos').count()).toBe(1);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.modal .sp-convos', { state: 'detached' });
+  }, 40_000);
 
   it('past conversations, 1.3.0: the trash button, Delete on a row and Remove… (this folder, all listed) ask the app to move them to the Trash; pins and names go, the list is read again, a toast says what happened; Cancel leaves everything; a running one is refused', async () => {
     const sid = (n: number) => `0000000${n}`.slice(-8) + '-aaaa-4bbb-8ccc-ddddeeeeffff';
@@ -3028,8 +3367,12 @@ describe('Jaffer UI end to end', () => {
     const menuItems = () => page.$$eval('.ctx-menu [role="menuitem"]', (b) => b.map((x) => x.textContent));
     await patch({ history: { pinned: [sid(101), sid(103)], names: [`${sid(101)} Eps named`, `${sid(103)} Zeta named`] } });
     if (!(await cfgNow()).panel.open) await menu('toggle-panel');
-    await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+    await openHistory();
+    await openHistory();
+    await page.waitForSelector('.modal .sp-convos .conv-refresh');
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'p13-');
+    await openHistory();
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await ids()).length === 6, 5_000, 'the planted conversations');
     expect(await item(101).locator('.conv-trash').getAttribute('aria-label')).toBe('Move to Trash');
@@ -3074,14 +3417,17 @@ describe('Jaffer UI end to end', () => {
     await answer(null);
 
     // Delete on the row with the keyboard: that row; the keyboard goes on to the row in its place. Delete or Backspace elsewhere asks nothing
+    await openHistory();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Backspace'); // (the search loses its last character: "p13")
+    await openHistory();
     await page.focus(`.sp-convos .conv-chip >> nth=0`);
     await page.keyboard.press('Delete');
     await sleep(300);
     expect((await trashed()).length).toBe(calls);
     expect(await page.inputValue('.sp-convos .conv-search input')).toBe('p13');
     binned(102);
+    await openHistory();
     await row(102).focus();
     await page.keyboard.press('Delete');
     await until(async () => (await row(102).count()) === 0, 5_000, 'the row removed with Delete');
@@ -3090,15 +3436,20 @@ describe('Jaffer UI end to end', () => {
     await until(() => page.evaluate(() => document.activeElement?.classList.contains('conv-row')), 3_000, 'the keyboard on the next row');
 
     // Remove…: with a folder chip, This folder (N) and All listed (N), the counts of what the list shows; a press again closes it
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', 'p13-');
+    await openHistory();
     await page.click(`.sp-convos .conv-chip[data-cwd="${zeta}"]`);
     await until(async () => (await ids()).length === 4, 3_000, 'the zeta chip');
+    await openHistory();
     await page.click('.sp-convos .conv-remove');
     await page.waitForSelector('.ctx-menu');
     expect(await menuItems()).toEqual(['This folder (4)', 'All listed (5)']);
+    await openHistory();
     await page.click('.sp-convos .conv-remove');
     await page.waitForSelector('.ctx-menu', { state: 'detached' });
     // from the keyboard: Enter opens it on its first item, Esc closes it back to the button
+    await openHistory();
     await page.focus('.sp-convos .conv-remove');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.ctx-menu');
@@ -3110,6 +3461,7 @@ describe('Jaffer UI end to end', () => {
     // This folder: one of them still running
     binned(103, 104, 105);
     await answer({ trashed: [sid(103), sid(104), sid(105)], refused: [{ id: sid(106), reason: 'running' }] });
+    await openHistory();
     await page.click('.sp-convos .conv-remove');
     await page.click('.ctx-menu [role="menuitem"] >> text=This folder (4)');
     await toastSaid('Moved 3 conversations to the Trash; 1 is still running');
@@ -3120,8 +3472,10 @@ describe('Jaffer UI end to end', () => {
     await answer(null);
 
     // All listed, without a chip: only that item, every row the list shows
+    await openHistory();
     await page.click('.sp-convos .conv-chip >> nth=0');
     await until(async () => (await ids()).length === 2, 3_000, 'All again');
+    await openHistory();
     await page.click('.sp-convos .conv-remove');
     await page.waitForSelector('.ctx-menu');
     expect(await menuItems()).toEqual(['All listed (2)']);
@@ -3130,10 +3484,13 @@ describe('Jaffer UI end to end', () => {
     await toastSaid('Moved 2 conversations to the Trash');
     expect([...(await trashed()).at(-1)!].sort()).toEqual([sid(106), sid(107)]);
     await until(async () => (await ids()).length === 0, 5_000, 'nothing listed');
+    await openHistory();
     expect(await page.locator('.sp-convos .conv-remove').isDisabled()).toBe(true);
 
+    await openHistory();
     await page.fill('.sp-convos .conv-search input', '');
     for (const proj of ['-p13-eps', '-p13-zeta']) fs.rmSync(path.join(env.userHome, '.claude', 'projects', proj), { recursive: true, force: true });
+    await closeHistory();
   }, 60_000);
 
   it('Settings → Privacy and permissions (1.4.0): five switches with their words, in order, and the locked rules; each switch writes its own config key and nothing else', async () => {
@@ -3208,19 +3565,28 @@ describe('Jaffer UI end to end', () => {
       const typed = () => page.evaluate(() => (window as any).__privTyped as string[]);
       const clipLast = () => page.evaluate(() => (window as any).__powerClip.written.at(-1) as string | undefined);
       if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
-      await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+      await openHistory();
+      await openHistory();
+      await page.waitForSelector('.modal .sp-convos .conv-refresh');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'p14');
+      await openHistory();
       await page.click('.sp-convos .conv-refresh');
       const row = page.locator(`.sp-convos .conv-row[data-id="${sid}"]`);
       await until(async () => (await row.count()) === 1, 5_000, 'the planted conversation');
       // both on (the defaults): the trash button and Remove… are there
+      await openHistory();
       expect(await page.locator('.sp-convos .conv-trash').count()).toBe(1);
+      await openHistory();
       expect(await page.locator('.sp-convos .conv-remove').count()).toBe(1);
 
       await patch({ permissions: { resumeTyping: false, trash: false } });
+      await openHistory();
       await until(async () => (await page.locator('.sp-convos .conv-trash, .sp-convos .conv-remove').count()) === 0, 5_000, 'the remove buttons to go');
+      await closeHistory();
       await page.click('.term');
       await sleep(300); // (the shell is at an idle prompt)
+      await openHistory();
       await row.click();
       await until(async () => /claude --resume 00000091-aaaa-4bbb-8ccc-ddddeeeeffff$/.test((await clipLast()) ?? ''), 3_000, 'the command on the clipboard');
       await toastSaid('Typing is off in Settings → Privacy and permissions: command copied');
@@ -3228,6 +3594,7 @@ describe('Jaffer UI end to end', () => {
       expect(await typed()).toEqual([]); // nothing was typed
       // Delete on a focused row does nothing (no question, no call to main)
       await page.evaluate(() => { const w = window as any; w.__trashed = []; });
+      await openHistory();
       await row.focus();
       await page.keyboard.press('Delete');
       await page.keyboard.press('Backspace');
@@ -3237,17 +3604,22 @@ describe('Jaffer UI end to end', () => {
 
       // back on: the same click types the resume line, and the trash buttons return
       await patch({ permissions: { resumeTyping: true, trash: true } });
-      await until(async () => (await page.locator('.sp-convos .conv-trash').count()) === 1 && (await page.locator('.sp-convos .conv-remove').count()) === 1, 5_000, 'the remove buttons to return');
+      await openHistory();
+      await until(async () => (await page.locator('.sp-convos .conv-trash').count()) === (await page.locator('.sp-convos .conv-row').count()) && (await page.locator('.sp-convos .conv-remove').count()) === 1, 5_000, 'the remove buttons to return');
+      await closeHistory();
       await page.click('.term');
+      await openHistory();
       await row.click();
       await until(async () => (await typed()).length === 1, 3_000, 'the resume line typed');
       expect((await typed())[0]).toMatch(/claude --resume 00000091-aaaa-4bbb-8ccc-ddddeeeeffff\r$/);
     } finally {
       await page.evaluate(() => { const w = window as any; if (w.__privReal) w.jaffer.call = w.__privReal; delete w.__privReal; });
       await patch({ permissions: { resumeTyping: true, trash: true } });
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', '').catch(() => undefined);
       fs.rmSync(dir, { recursive: true, force: true });
     }
+    await closeHistory();
   }, 60_000);
 
   it('past conversations, 1.4.0: tags (a menu per row, chips that filter with the folder and the search), hide and unhide (Hidden (N), left out of Remove… counts), and a removal takes their tags and hidden marks', async () => {
@@ -3277,10 +3649,15 @@ describe('Jaffer UI end to end', () => {
     const openTags = async (n: number) => (await item(n).hover(), await item(n).locator('.conv-tag-btn').click(), await page.waitForSelector('.conv-tagmenu'));
     try {
       if (!(await cfgNow()).panel.open) await menu('toggle-panel');
-      await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+      await openHistory();
+      await openHistory();
+      await page.waitForSelector('.modal .sp-convos .conv-refresh');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'Tag talk');
+      await openHistory();
       await page.click('.sp-convos .conv-refresh');
       await until(async () => (await ids()).length === 5, 5_000, 'the planted conversations');
+      await openHistory();
       expect(await page.locator('.sp-convos .conv-tag-chips').count()).toBe(0); // (no tags yet: no chips)
 
       // the tag menu: "New tag…" has the keyboard, Enter adds (the menu stays), Esc closes it back to the row's tag button
@@ -3288,17 +3665,20 @@ describe('Jaffer UI end to end', () => {
       await openTags(1);
       expect(await page.evaluate(() => document.activeElement?.classList.contains('conv-tagnew'))).toBe(true);
       // (fix round) the input is a group in the menu, not a menu item; the menu scrolls rather than leaving the window; keys of an input method's composition stay with it
+      await openHistory();
       expect(await page.locator('.conv-tagmenu [role="group"] .conv-tagnew').count()).toBe(1);
       expect(await page.$eval('.conv-tagmenu', (m) => [getComputedStyle(m).overflowY, getComputedStyle(m).maxHeight !== 'none', m.getBoundingClientRect().top >= 0])).toEqual(['auto', true, true]);
       await page.evaluate(() => {
         for (const key of ['ArrowUp', 'Escape']) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
       });
       await sleep(150);
+      await openHistory();
       expect(await page.locator('.conv-tagmenu').count()).toBe(1);
       expect(await page.evaluate(() => document.activeElement?.classList.contains('conv-tagnew'))).toBe(true);
       await page.keyboard.type('  Work ');
       await page.keyboard.press('Enter');
       await until(async () => JSON.stringify((await cfgNow()).history.tags) === JSON.stringify([`${sid(1)} Work`]), 3_000, 'the tag kept');
+      await openHistory();
       await until(async () => (await page.locator('.conv-tagmenu [role="menuitemcheckbox"][aria-checked="true"]').count()) === 1, 3_000, 'Work on in the menu');
       await page.keyboard.type('urgent');
       await page.keyboard.press('Enter');
@@ -3312,8 +3692,10 @@ describe('Jaffer UI end to end', () => {
       expect(await page.$$eval('.conv-tagmenu [role="menuitemcheckbox"]', (b) => b.map((x) => [x.textContent, x.getAttribute('aria-checked')]))).toEqual([['urgent', 'false'], ['Work', 'false']]); // (as often used: by name)
       await page.keyboard.press('ArrowUp');
       expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Work');
+      await openHistory();
       await page.click('.conv-tagmenu [role="menuitemcheckbox"] >> text=Work');
       await until(async () => (await cfgNow()).history.tags.includes(`${sid(3)} Work`), 3_000, 'Work on row 3');
+      await openHistory();
       await page.click('.sp-convos .conv-head > span');
       await page.waitForSelector('.conv-tagmenu', { state: 'detached' });
       // a fourth tag is refused with a toast
@@ -3327,62 +3709,85 @@ describe('Jaffer UI end to end', () => {
       await page.waitForSelector('.conv-tagmenu', { state: 'detached' });
 
       // the tag chips: the most used first, colours from the palette; a chip filters, with the folder chip and the search too
+      await openHistory();
       await until(async () => JSON.stringify(await page.locator('.sp-convos .conv-tag-chip').allTextContents()) === JSON.stringify(['Work', 'third', 'urgent']), 3_000, 'the tag chips');
       expect(Number(await page.getAttribute('.sp-convos .conv-tag-chip >> nth=0', 'data-c'))).toBeLessThan(6);
       await openTags(1);
       await shot('16a-tags');
       await page.keyboard.press('Escape');
       await page.waitForSelector('.conv-tagmenu', { state: 'detached' });
+      await openHistory();
       await page.click('.sp-convos .conv-tag-chip >> text=Work');
       await until(async () => JSON.stringify(await ids()) === JSON.stringify(want(1, 3)), 3_000, 'the Work chip');
+      await openHistory();
       await page.click(`.sp-convos .conv-chip[data-cwd="${zeta}"]`);
       await until(async () => JSON.stringify(await ids()) === JSON.stringify(want(3)), 3_000, 'Work and zeta');
+      await openHistory();
       await page.click('.sp-convos .conv-chips:not(.conv-tag-chips) .conv-chip >> nth=0'); // (All folders)
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'Tag talk 1');
       await until(async () => JSON.stringify(await ids()) === JSON.stringify(want(1)), 3_000, 'Work and the search');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'Tag talk');
+      await openHistory();
       await page.click('.sp-convos .conv-tag-chip >> text=Work');
       await until(async () => (await ids()).length === 5, 3_000, 'the chip off again');
 
       // hide: the row goes, Hidden (N) appears; Remove… does not count it (All listed, This folder)
+      await openHistory();
       expect(await page.locator('.sp-convos .conv-hidden-toggle').count()).toBe(0);
+      await openHistory();
       await item(2).hover();
       expect(await item(2).locator('.conv-hide').getAttribute('aria-label')).toBe('Hide');
+      await openHistory();
       await item(2).locator('.conv-hide').click();
       await until(async () => (await row(2).count()) === 0, 3_000, 'the hidden row to go');
       expect((await cfgNow()).history.hidden).toEqual([sid(2)]);
       expect(await page.textContent('.sp-convos .conv-hidden-toggle')).toBe('Hidden (1)');
+      await openHistory();
       await page.click(`.sp-convos .conv-chip[data-cwd="${eps}"]`);
       await until(async () => JSON.stringify(await ids()) === JSON.stringify(want(1)), 3_000, 'the eps chip');
+      await openHistory();
       await page.click('.sp-convos .conv-remove');
       await page.waitForSelector('.ctx-menu');
       expect((await menuItems()).slice(0, 2)).toEqual(['This folder (1)', 'All listed (4)']);
+      await openHistory();
       await page.click('.sp-convos .conv-remove');
       await page.waitForSelector('.ctx-menu', { state: 'detached' });
       // Hidden (1) on: the hidden row is back, dimmed, with Unhide; Remove… still leaves it out
+      await openHistory();
       await page.click('.sp-convos .conv-hidden-toggle');
       await until(async () => JSON.stringify(await ids()) === JSON.stringify(want(1, 2)), 3_000, 'the hidden row shown');
       expect(await item(2).getAttribute('data-hidden')).toBe('');
       expect(await item(1).getAttribute('data-hidden')).toBeNull();
+      await openHistory();
       await page.click('.sp-convos .conv-remove');
       await page.waitForSelector('.ctx-menu');
       expect((await menuItems()).slice(0, 2)).toEqual(['This folder (1)', 'All listed (4)']);
+      await openHistory();
       await page.click('.sp-convos .conv-remove');
       await page.waitForSelector('.ctx-menu', { state: 'detached' });
+      await openHistory();
       await item(2).hover();
       expect(await item(2).locator('.conv-hide').getAttribute('aria-label')).toBe('Unhide');
+      await openHistory();
       await item(2).locator('.conv-hide').click();
       await until(async () => (await cfgNow()).history.hidden.length === 0, 3_000, 'unhidden');
+      await openHistory();
       await until(async () => (await page.locator('.sp-convos .conv-hidden-toggle').count()) === 0, 3_000, 'no Hidden toggle');
       expect(await item(2).getAttribute('data-hidden')).toBeNull();
 
       // a removal takes the tags and the hidden mark of what went to the Trash, and nothing else's
       await patch({ history: { hidden: [sid(3), sid(4)] } });
+      await openHistory();
       await page.click('.sp-convos .conv-chips:not(.conv-tag-chips) .conv-chip >> nth=0');
+      await openHistory();
       await page.click('.sp-convos .conv-hidden-toggle');
       await until(async () => (await ids()).length === 5, 3_000, 'all five, hidden ones shown');
       fs.rmSync(files.get(3)!, { force: true });
+      await openHistory();
       await item(3).hover();
+      await openHistory();
       await item(3).locator('.conv-trash').click();
       await toastSaid('Moved 1 conversation to the Trash');
       await until(async () => (await cfgNow()).history.hidden.length === 1, 3_000, 'its hidden mark gone');
@@ -3391,9 +3796,11 @@ describe('Jaffer UI end to end', () => {
       expect(h.tags).toEqual([`${sid(1)} Work`, `${sid(1)} urgent`, `${sid(1)} third`]);
     } finally {
       await patch({ history: { tags: [], hidden: [] } });
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', '').catch(() => undefined);
       for (const proj of ['-p15-eps', '-p15-zeta']) fs.rmSync(path.join(env.userHome, '.claude', 'projects', proj), { recursive: true, force: true });
     }
+    await closeHistory();
   }, 60_000);
 
   it('past conversations, 1.4.0: Storage lists the 10 biggest with a trash button (the app\'s removal), Remove… → Older than 30/60/90 days with their counts and ids (200 at a time), and deep search only with its permission: the hits filter the rows with N matches', async () => {
@@ -3427,49 +3834,68 @@ describe('Jaffer UI end to end', () => {
     const old = (days: number) => page.evaluate((d) => window.jaffer.call('claude.old', { days: d }), days) as Promise<{ ids: string[]; total: number }>;
     try {
       if (!(await cfgNow()).panel.open) await menu('toggle-panel');
-      await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+      await openHistory();
+      await openHistory();
+      await page.waitForSelector('.modal .sp-convos .conv-refresh');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'Store');
+      await openHistory();
       await page.click('.sp-convos .conv-refresh');
       await until(async () => (await ids()).length >= 6, 5_000, 'the planted conversations');
 
       // Storage: the total, the 10 biggest (the planted 3 MB one first) with size and folder; its trash button goes through the app's removal
       expect(await page.getAttribute('.sp-convos .st-toggle', 'aria-expanded')).toBe('false');
+      await openHistory();
       await page.click('.sp-convos .st-toggle');
+      await openHistory();
       await page.waitForSelector('.sp-convos .st-panel .st-row');
       expect(await page.textContent('.sp-convos .st-total')).toMatch(/^[\d.]+ (KB|MB) in \d+ conversations$/);
       expect(await page.getAttribute('.sp-convos .st-row >> nth=0', 'data-id')).toBe(sid(1));
       expect(await page.textContent('.sp-convos .st-row >> nth=0 >> .st-size')).toBe('3 MB');
       expect(await page.textContent('.sp-convos .st-row >> nth=0 >> .st-dir')).toMatch(/^~\/(\S+\/)?p16-store$/); // (the bridge's home is a folder above the test's HOME)
+      await openHistory();
       expect(await page.locator('.sp-convos .st-row').count()).toBeLessThanOrEqual(10);
       await shot('16b-storage');
       fs.rmSync(big);
+      await openHistory();
       await page.click('.sp-convos .st-row >> nth=0 >> .st-trash');
       await toastSaid('Moved 1 conversation to the Trash');
       expect((await trashed()).at(-1)).toEqual([sid(1)]);
+      await openHistory();
       await until(async () => (await page.locator(`.sp-convos .st-row[data-id="${sid(1)}"]`).count()) === 0, 5_000, 'the storage view read again');
+      await openHistory();
       await page.click('.sp-convos .st-toggle');
       await page.waitForSelector('.sp-convos .st-panel', { state: 'detached' });
 
       // deep search: no switch without the permission (and the daemon refuses), then the switch; the hits filter the rows, with N matches
+      await openHistory();
       expect(await page.locator('.sp-convos .conv-deep').count()).toBe(0);
       await expect(page.evaluate(() => window.jaffer.call('claude.search', { q: 'needle-word' }))).rejects.toThrow();
       await patch({ permissions: { deepSearch: true } });
+      await openHistory();
       await page.waitForSelector('.sp-convos .conv-deep');
       expect(await page.textContent('.sp-convos .conv-deep')).toBe('Search text');
+      await openHistory();
       await page.click('.sp-convos .conv-deep');
       expect(await page.getAttribute('.sp-convos .conv-deep', 'aria-pressed')).toBe('true');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'NEEDLE-word');
       await until(async () => JSON.stringify(await ids()) === JSON.stringify([sid(2), sid(4)].sort()), 5_000, 'the rows with the text');
       expect(await row(2).locator('.conv-hits').textContent()).toBe('2 matches');
       expect(await row(4).locator('.conv-hits').textContent()).toBe('1 match');
       expect(await row(3).count()).toBe(0); // (only in a tool call: never searched)
       await shot('16c-deep-search');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'ne');
       await until(async () => ((await page.textContent('.sp-convos .conv-deep-note')) ?? '').includes('3 to 64'), 3_000, 'the note for a short query');
+      await openHistory();
       await page.click('.sp-convos .conv-deep');
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', 'Store');
+      await openHistory();
       await until(async () => (await ids()).length >= 5 && (await page.locator('.sp-convos .conv-hits').count()) === 0, 3_000, 'the title search back');
       await patch({ permissions: { deepSearch: false } });
+      await openHistory();
       await until(async () => (await page.locator('.sp-convos .conv-deep').count()) === 0, 3_000, 'the switch gone');
 
       // Remove… → Older than 30/60/90 days: counts of all the conversations on disk, a click asks the app for the oldest 200, a toast says how many more
@@ -3486,6 +3912,7 @@ describe('Jaffer UI end to end', () => {
         w.jaffer.call = (m: string, p: any) => (m === 'claude.old' && w.__oldCalls.push(p?.days), w.__oldReal(m, p));
       });
       const oldCalls = () => page.evaluate(() => (window as any).__oldCalls as number[]);
+      await openHistory();
       await page.click('.sp-convos .conv-remove');
       await page.waitForSelector('.ctx-menu');
       await until(async () => (await menuItems()).length === 4, 3_000, 'the Older than items');
@@ -3502,9 +3929,11 @@ describe('Jaffer UI end to end', () => {
     } finally {
       await page.evaluate(() => { const w = window as any; if (w.__oldReal) w.jaffer.call = w.__oldReal; delete w.__oldReal; });
       await patch({ permissions: { deepSearch: false } });
+      await openHistory();
       await page.fill('.sp-convos .conv-search input', '').catch(() => undefined);
       for (const d of [proj, oldProj]) fs.rmSync(d, { recursive: true, force: true });
     }
+    await closeHistory();
   }, 60_000);
 
   it('the column ruler sits at its column, follows the text size, and goes when off; inline images switch off and on', async () => {
@@ -3934,7 +4363,7 @@ describe('Jaffer UI end to end', () => {
         expect(await chipName(id)).toBe(`split-${'abcd'[i]}`);
         expect(await closeBtn(id).getAttribute('aria-label')).toBe('Close terminal');
       }
-      expect(await page.locator('.titlebar button:not(.panel-toggle)').count()).toBe(0); // (the chips are in the panes, not the title bar)
+      expect(await page.locator('.titlebar button:not(.panel-toggle):not(.tb-status)').count()).toBe(0); // (the chips are in the panes; the one terminal control up there is the status light)
 
       // ⌘1..⌘4, ⌘] and ⌘[ (both wrap) move the keyboard and the outline
       for (const [key, want] of [['focus-terminal-1', 'main'], ['focus-terminal-3', 'p3'], ['next-terminal', 'p4'], ['next-terminal', 'main'], ['prev-terminal', 'p4'], ['focus-terminal-2', 'p2']] as const) {
@@ -4294,7 +4723,7 @@ describe('Jaffer UI end to end', () => {
     const focusIs = () => page.evaluate(() => (document.activeElement?.classList.contains('xterm-helper-textarea') ? 'terminal' : document.activeElement?.matches('.side-panel *') ? 'panel' : 'other'));
     for (const motion of [true, false]) {
       await cfgPatch({ appearance: { animations: motion } });
-      await page.focus('.sp-convos .conv-search input');
+      await page.focus('.sp-foot .sp-history');
       expect(await focusIs()).toBe('panel');
       await page.keyboard.press('Meta+b');
       await page.waitForSelector('.side-panel', { state: 'detached' });
@@ -4365,8 +4794,8 @@ describe('Jaffer UI end to end', () => {
       expect(bar).toBeLessThan(60);
       expect(await textOf('.now-cost')).toBe('≈ $0.03 so far');
       expect(await page.getAttribute('.now-cost', 'title')).toMatch(/estimate.*not billed per token/i);
-      expect(await textOf('.now-today > span')).toBe('Today ≈ $4.00 of $5.00');
-      expect(await page.getAttribute('.now-today', 'data-level')).toBe('warn');
+      expect(await textOf('.tb-right [data-cost-chip]')).toBe('Today ≈ $4.00 of $5.00');
+      expect(await page.getAttribute('.tb-right [data-cost-chip]', 'class')).toContain('warn');
       expect(await page.$$eval('.now-agents li', (els) => els.map((e) => e.textContent))).toEqual([expect.stringMatching(/^Agent 1 · Read · 2m 1\ds$/)]);
       expect(await textOf('.side-panel')).not.toContain('opaque-id');
       expect(await textOf('.now-counts')).toBe('2 reads · 1 edit · 1 shell');
@@ -4392,7 +4821,7 @@ describe('Jaffer UI end to end', () => {
       expect(await textOf('.now-cost')).toBe('≈ $0.04');
       // showCost off: no figure anywhere on the card
       await cfgPatch({ claude: { showCost: false } });
-      await until(async () => (await page.locator('.now-cost, .now-today').count()) === 0, 5_000, 'the figures to go');
+      await until(async () => (await page.locator('.now-cost, [data-cost-chip]').count()) === 0, 5_000, 'the figures to go');
       expect(await textOf('.now-summary')).toBe('Claude finished in 1m 12s · 1 read');
     } finally {
       await cfgPatch({ claude: { showCost: true, typicalTurnMs: 0, dailyBudgetUsd: 0 } });
@@ -4468,8 +4897,9 @@ describe('Jaffer UI end to end', () => {
     );
     try {
       if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await cfgPatch({ panel: { open: true } });
-      await page.waitForSelector('.side-panel .sp-convos .conv-refresh');
+      await openHistory();
       await page.click('.sp-convos .conv-refresh');
+      await closeHistory();
       // the last 5 hours: read with the list, money with showCost, and what it is not
       await until(async () => (await textOf('.now-5h')) === "Last 5 h ≈ $4.50 · 3.2M tokens (estimate, not your plan's limit)", 5_000, 'the last 5 hours');
       expect(await page.getAttribute('.now-5h', 'title')).toMatch(/estimate/i);
@@ -4546,6 +4976,7 @@ describe('Jaffer UI end to end', () => {
 
       // project budgets: the cost by folder tints a folder at 80 % and past it, with "of $X"; one toast per folder and week when passed
       await cfgPatch({ claude: { projectBudgets: ['/work/budget-a=10', '/work/budget-b=10'] } });
+      await openHistory(); // (the cost by folder is in the list)
       await page.click('.sp-convos .conv-refresh');
       if ((await page.getAttribute('.conv-cost-toggle', 'aria-expanded')) !== 'true') await page.click('.conv-cost-toggle');
       const costRow = (dir: string) => page.locator('.conv-cost-row', { hasText: dir });
@@ -4562,6 +4993,7 @@ describe('Jaffer UI end to end', () => {
       expect(await toastCount('passed its weekly budget')).toBe(1); // once per folder and week
       await shot('19e-budgets');
       await page.click('.conv-cost-toggle');
+      await closeHistory();
 
       // the weekly digest (main sends it once a finished week): a toast with the notification's words and a button that opens the panel
       await cfgPatch({ panel: { open: false } });
@@ -4650,7 +5082,7 @@ describe('Jaffer UI end to end', () => {
     await page.waitForSelector('.side-panel .sx-setup');
     try {
       // the third section, at the bottom, collapsed: nothing read yet
-      expect(await page.$$eval('.side-panel > *', (els) => els.map((e) => e.className.split(' ')[0]).filter((c) => c !== 'wn-card'))).toEqual(['sp-handle', 'now-card', 'tm-card', 'sp-convos', 'sx-setup']);
+      expect(await page.$$eval('.side-panel > *', (els) => els.map((e) => e.className.split(' ')[0]).filter((c) => c !== 'wn-card'))).toEqual(['sp-handle', 'tm-card', 'sp-foot', 'sx-setup']);
       expect(await page.getAttribute('.sx-setup .sx-head', 'aria-expanded')).toBe('false');
       expect(await page.locator('.sx-body').count()).toBe(0);
       // the main terminal in A, a second one in B (the person's own typing, before the window is watched)
@@ -4925,7 +5357,7 @@ describe('Jaffer UI end to end', () => {
       await page.waitForSelector('.ex-card[aria-busy="true"]');
       expect(await page.textContent('.ex-card')).toContain('Asking Claude…');
       await page.waitForSelector('.ex-card .ex-body', { timeout: 15_000 });
-      expect(await page.locator('.side-panel > *').evaluateAll((els) => els.map((e) => e.className.split(' ')[0]).filter((c) => c !== 'wn-card'))).toEqual(['sp-handle', 'ex-card', 'now-card', 'tm-card', 'sp-convos', 'sx-setup']);
+      expect(await page.locator('.side-panel > *').evaluateAll((els) => els.map((e) => e.className.split(' ')[0]).filter((c) => c !== 'wn-card'))).toEqual(['sp-handle', 'ex-card', 'tm-card', 'sp-foot', 'sx-setup']);
       expect(await page.textContent('.ex-body strong')).toBe('fixed');
       expect(await page.textContent('.ex-body code')).toBe('npm test');
       expect(await page.locator('.ex-body img').count()).toBe(0);
@@ -5074,8 +5506,8 @@ describe('Jaffer UI end to end', () => {
       expect(await page.locator('.side-panel').count()).toBe(0);
       await page.locator('.toast', { hasText: `Jaffer updated to ${version}` }).locator('.toast-act', { hasText: "What's new" }).click();
       await page.waitForSelector('.side-panel > .wn-card');
-      expect(await page.$$eval('.side-panel > *', (els) => els.map((e) => e.className.split(' ')[0]))).toEqual(['sp-handle', 'wn-card', 'now-card', 'tm-card', 'sp-convos', 'sx-setup']); // the card is the one new child, above Now (1.4.0: Setup, the third section, at the bottom)
-      expect(await page.locator('.sp-convos, .now-card').count()).toBe(2);
+      expect(await page.$$eval('.side-panel > *', (els) => els.map((e) => e.className.split(' ')[0]))).toEqual(['sp-handle', 'wn-card', 'tm-card', 'sp-foot', 'sx-setup']); // the card is the one new child, above Now (1.4.0: Setup, the third section, at the bottom)
+      expect(await page.locator('.sp-foot, .now-card').count()).toBe(2);
       const text = (await page.textContent('.wn-card')) ?? '';
       expect(text).toContain(`What's new in ${unseen[0]!.version}`);
       for (const n of unseen) expect(text.replace(/\s+/g, ' ')).toContain(firstText(n.md));
@@ -5454,7 +5886,7 @@ describe('Jaffer UI end to end', () => {
       await endClaude();
       if (!(await page.evaluate(() => window.jaffer.call('config.get'))).panel.open) await menu('toggle-panel');
       await page.waitForSelector('.side-panel .tm-card');
-      expect(await page.locator('.tm-card').getAttribute('aria-label')).toBe('Terminals');
+      expect(await page.locator('.tm-card').getAttribute('aria-label')).toBe('Agents');
       // one terminal: one row, its button restarts, no Close idle…, no zoom
       expect(await rows()).toEqual(['main']);
       expect(await page.locator('.tm-card .tm-count').textContent()).toBe('1');
@@ -6166,7 +6598,7 @@ describe('Jaffer UI end to end', () => {
       await page.waitForSelector('.now-turns', { state: 'attached' }); // (1.7.0: the turn bars sit under More details)
       await page.evaluate(() => (document.querySelector('.now-details-toggle[aria-expanded="false"]') as HTMLElement | null)?.click());
       await page.waitForSelector('.now-turns');
-      await page.waitForSelector('.now-card .ap-ask');
+      await page.waitForSelector('.ap-slot .ap-ask');
       await page.click('.sx-head');
       await page.waitForSelector('.sx-body[data-loaded]');
       expect(await page.locator('.titlebar .lr-info').count()).toBe(0); // (no ⓘ in the title bar, not even in its approval chip: the cost card says where to look)
@@ -6177,7 +6609,6 @@ describe('Jaffer UI end to end', () => {
         ['.now-worked', 'turn'],
         ['.lr-line', 'turn'],
         ['.ap-ask', 'permission-prompt'],
-        ['.conv-head', 'transcript'],
         ['.sx-group[data-group="mcp"]', 'mcp'],
         ['.sx-group[data-group="skills"]', 'skill'],
         ['.sx-group[data-group="rules"]', 'rules'],
@@ -6357,7 +6788,7 @@ describe('Jaffer UI end to end', () => {
       await page.click('.lr-skip');
       await page.waitForSelector('.lr-tour', { state: 'detached' });
       await until(async () => onDisk().tour?.done === true, 5_000, 'tour.done after Skip');
-      expect(await termText()).toBe(mainText); // nothing was typed
+      expect((await termText()).trimEnd()).toBe(mainText.trimEnd()); // nothing was typed (a terminal's header takes rows, so only blank ones may differ)
     } finally {
       const extra = await page.evaluate(() => window.jaffer.call('pane.list')) as { id: string }[];
       for (const p of extra) if (p.id !== 'main') await page.evaluate((id) => window.jaffer.call('pane.close', { pane: id }), p.id);

@@ -1,9 +1,11 @@
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { activePane, cfg, claudeFor, focusPane, paneInfo, paneLabels, paneName, panes, reorderPane, safeCommand, setPaneLabel, shiftPane, tildePath, toggleZoom, zoomPane } from '../state';
+import { activePane, approvals, cfg, claudeFor, focusPane, paneInfo, paneLabels, paneName, panes, reorderPane, safeCommand, setPaneLabel, shiftPane, tildePath, toggleZoom, zoomPane, paneTitle } from '../state';
 import { MAX_PANES } from '../../shared/pane-grid';
 import { idleToClose } from '../../shared/pane-tools';
 import { nowCardModel } from '../panel';
+import { agentRows } from '../agents';
+import { AgentBody } from './Agents';
 import { closeTerminal, endTerminal, splitTerminal, whatRuns } from './PaneTree';
 import { terminals } from './TerminalView';
 import { IconPlus, IconSplit, IconX, IconZoom } from './icons';
@@ -43,7 +45,8 @@ function IdleAsk({ n, onEnd, onCancel }: { n: number; onEnd: () => void; onCance
 }
 
 /**
- * (1.5.0) The side panel's Terminals section: one row per terminal (Claude's state, its name, what it says, split here, zoom, close). A click on
+ * The side panel's Agents section (the Terminals section of 1.5.0): one card per terminal, in grid order (Claude's state, its name, split
+ * here, zoom, close). The focused terminal's card and those that need the person are expanded (`AgentBody`); the others show one line. A click on
  * the name focuses it; double-click or F2 renames it (memory only); drag a row, or ⌥↑ / ⌥↓, to reorder. Nothing here types into a shell.
  */
 export function Terminals(): VNode {
@@ -53,6 +56,8 @@ export function Terminals(): VNode {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [drag, setDrag] = useState<string | null>(null);
+  /** The press began inside a card: what follows selects its text, and must not drag the row. */
+  const inCard = useRef(false);
   const [over, setOver] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -95,10 +100,10 @@ export function Terminals(): VNode {
   };
 
   return (
-    <section class="tm-card" ref={box} data-tour="terminals" aria-label="Terminals">
+    <section class="tm-card" ref={box} data-tour="terminals" aria-label="Agents">
       <div class="tm-head">
         <span class="tm-title">
-          Terminals <span class="tm-count">{list.length}</span>
+          Agents <span class="tm-count">{list.length}</span>
         </span>
         <span class="tm-head-acts">
           {!alone && idle.length > 0 && (
@@ -113,8 +118,8 @@ export function Terminals(): VNode {
       </div>
       {question && <IdleAsk n={idle.length} onEnd={() => void endIdle()} onCancel={() => (setAsking(false), terminals.get(activePane.value)?.focus())} />}
       <ul class="tm-list" role="list">
-        {list.map((id) => {
-          const s = claudeFor(id);
+        {agentRows(list, focused, claudeFor, approvals.value).map((r) => {
+          const id = r.pane;
           const name = paneName(id);
           const drop = over === id && drag && drag !== id ? (list.indexOf(drag) > list.indexOf(id) ? 'before' : 'after') : undefined;
           return (
@@ -123,11 +128,14 @@ export function Terminals(): VNode {
               class="tm-row"
               data-pane={id}
               data-focused={focused === id ? '' : undefined}
-              data-state={s?.state ?? 'none'}
+              data-state={r.state}
+              data-expanded={r.expanded ? '' : undefined}
               data-dragging={drag === id ? '' : undefined}
               data-drop={drop}
               draggable={editing !== id}
+              onMouseDown={(e) => (inCard.current = !!(e.target as Element).closest('.now-card'))}
               onDragStart={(e) => {
+                if (inCard.current || (e.target as Node).parentElement?.closest('.now-card') || (e.target as Element).closest?.('.now-card')) return void e.preventDefault();
                 e.dataTransfer?.setData('text/plain', id);
                 if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
                 setDrag(id);
@@ -147,38 +155,42 @@ export function Terminals(): VNode {
               onDragEnd={() => (setDrag(null), setOver(null))}
             >
               <span class="tm-dot" aria-hidden="true" />
-              {editing === id ? (
-                <input
-                  ref={input}
-                  class="tm-rename"
-                  value={draft}
-                  placeholder="Name this terminal"
-                  aria-label="Name this terminal (Enter saves, Esc cancels, empty removes the name)"
-                  spellcheck={false}
-                  onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== 'Escape') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    finish(id, e.key === 'Enter');
-                  }}
-                  onBlur={() => editing === id && finish(id, true, false)} // (a click elsewhere or a window refocus keeps what was typed; Enter and Esc have already ended the edit)
-                />
-              ) : (
-                <button
-                  class="tm-name"
-                  title={`${tildePath(paneInfo.value[id]?.cwd ?? '')} (double-click or F2 to rename, ⌥↑ ⌥↓ to move)`}
-                  aria-label={`Terminal ${list.indexOf(id) + 1}: ${name}`}
-                  onClick={() => focusPane(id)}
-                  onDblClick={() => startEdit(id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'F2') (e.preventDefault(), startEdit(id));
-                    else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), shift(id, e.key === 'ArrowUp' ? -1 : 1));
-                  }}
-                >
-                  {name}
-                </button>
-              )}
+              <span class="tm-line">
+                {editing === id ? (
+                  <input
+                    ref={input}
+                    class="tm-rename"
+                    value={draft}
+                    placeholder="Name this terminal"
+                    aria-label="Name this terminal (Enter saves, Esc cancels, empty removes the name)"
+                    spellcheck={false}
+                    onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      finish(id, e.key === 'Enter');
+                    }}
+                    onBlur={() => editing === id && finish(id, true, false)} // (a click elsewhere or a window refocus keeps what was typed; Enter and Esc have already ended the edit)
+                  />
+                ) : (
+                  <button
+                    class="tm-name"
+                    title={`${tildePath(paneInfo.value[id]?.cwd ?? '')} (double-click or F2 to rename, ⌥↑ ⌥↓ to move)`}
+                    aria-label={`Terminal ${list.indexOf(id) + 1}: ${name}`}
+                    onClick={() => focusPane(id)}
+                    onDblClick={() => startEdit(id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'F2') (e.preventDefault(), startEdit(id));
+                      else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), shift(id, e.key === 'ArrowUp' ? -1 : 1));
+                    }}
+                  >
+                    {name}
+                  </button>
+                )}
+                {paneTitle(id) && <span class="tm-task" title={paneTitle(id)}>{paneTitle(id)}</span>}
+              </span>
+              <span class="tm-n">{`⌘${r.n}`}</span>
               <span class="tm-meta">{secondLine(id)}</span>
               <span class="tm-acts">
                 <button class="icon-btn sm tm-split" aria-label="Split here" title="A new terminal in this folder" disabled={list.length >= MAX_PANES} onClick={() => void splitTerminal(id)}>
@@ -191,6 +203,7 @@ export function Terminals(): VNode {
                   <IconX size={12} />
                 </button>
               </span>
+              {r.expanded && <AgentBody pane={id} focused={r.focused} />}
             </li>
           );
         })}
