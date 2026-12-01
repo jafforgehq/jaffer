@@ -28,7 +28,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'now',
     target: 'now',
-    title: 'The Now card',
+    title: 'Your agents',
     text: 'What Claude is doing right now: the tool it uses and how long the turn has run. It also shows an estimate of the cost and how full the context is.',
     needs: 'panel',
     glossary: 'context-window',
@@ -37,7 +37,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'conversations',
     target: 'conversations',
     title: 'Past conversations',
-    text: 'Every Claude Code session you had, newest first. Click one to resume it where you left off. The pencil renames it, and tags help you sort them.',
+    text: 'This button (⇧⌘O) lists every Claude Code session you had, newest first. Click one to resume it where you left off. The pencil renames it, and tags help you sort them.',
     needs: 'panel',
     glossary: 'resume',
   },

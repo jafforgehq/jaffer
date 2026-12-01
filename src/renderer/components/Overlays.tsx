@@ -6,6 +6,7 @@ import { filterRecent, groupByFolder, type RecentMode } from '../../shared/recen
 import { SECTION_ORDER, filterShortcuts, shortcutGroups } from '../../shared/shortcuts';
 import { parseNames } from '../../shared/history-names';
 import { loadHistory, resumeConversation } from '../resume';
+import { Conversations } from './Conversations';
 import { EDITOR_SCHEMES, editorUrl } from '../../shared/editor-url';
 import type { UpdateState } from '../../shared/update-policy';
 import { InstallCommand } from './ClaudeInstall';
@@ -26,8 +27,8 @@ function Modal({ title, onClose, children, wide, xwide, center }: { title?: stri
   const dialog = useRef<HTMLDivElement>(null);
   // (a layout effect: an Esc pressed right after the dialog appeared must already find this listener)
   useLayoutEffect(() => {
-    // (an ⓘ popover's Esc closes only the popover, and the tour's Esc is the tour's, also over Settings)
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.lr-pop, .lr-tour') && (e.stopPropagation(), onClose());
+    // (an ⓘ popover's Esc closes only the popover, and the tour's Esc is the tour's, also over Settings; a menu's and a name field's Esc are theirs)
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.lr-pop, .lr-tour, .ctx-menu') && !document.activeElement?.matches('.conv-rename') && (e.stopPropagation(), onClose());
     window.addEventListener('keydown', k, true);
     // keyboard focus goes into the dialog (the terminal keeps it otherwise, and Tab and typing would go to the shell behind it)
     const el = dialog.current;
@@ -88,6 +89,15 @@ function highlight(text: string, q: string): VNode | string {
       <mark>{text.slice(i, i + t.length)}</mark>
       {text.slice(i + t.length)}
     </>
+  );
+}
+
+/** Past conversations over the window (⇧⌘O): the list with everything it can do; resuming one closes it. */
+export function History(): VNode {
+  return (
+    <Modal wide onClose={() => (overlay.value = null)}>
+      <Conversations />
+    </Modal>
   );
 }
 
@@ -864,7 +874,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
               <SignInStep onDone={refresh} />
               <Field buttons label="Claude Code" hint={claude ? (claude.claudeInstalled ? (claude.hooks ? 'hooks on' : 'hooks off') : 'not found on PATH') : '…'}>
                 <span class="row">
-                  <button class="btn primary" disabled={busy === 'cc' || !claude?.claudeInstalled} onClick={() => void run('cc', () => call('setup.claude.install', {}), 'Claude Code is connected: Jaffer’s hooks are installed.')}>
+                  <button class={claude?.hooks ? 'btn' : 'btn primary'} disabled={busy === 'cc' || !claude?.claudeInstalled} onClick={() => void run('cc', () => call('setup.claude.install', {}), 'Claude Code is connected: Jaffer’s hooks are installed.')}>
                     {claude?.hooks ? 'Reinstall' : 'Connect'}
                   </button>
                   {claude?.hooks && (
@@ -889,7 +899,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                   onChange={(e) => commitBudget(e.target as HTMLInputElement)} onBlur={(e) => commitBudget(e.target as HTMLInputElement)}
                 />
               </Field>
-              <Field label="Daily work-time budget (minutes, 0 = off)" hint="the Now card's “Claude worked … today” turns yellow at 80 % and red past it, with one notice when it is passed; memory only, it starts again at midnight">
+              <Field label="Daily work-time budget (minutes, 0 = off)" hint="the side panel's “Claude worked … today” turns yellow at 80 % and red past it, with one notice when it is passed; memory only, it starts again at midnight">
                 <input type="number" min={0} max={1440} step={15} value={c.claude?.dailyWorkBudgetMin ?? 0}
                   onChange={(e) => commitWorkBudget(e.target as HTMLInputElement)} onBlur={(e) => commitWorkBudget(e.target as HTMLInputElement)}
                 />

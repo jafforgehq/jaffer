@@ -34,6 +34,14 @@ describe('resolveTheme: which theme is on, from the setting, macOS appearance an
   });
 });
 
+describe('the HUD look is one more theme (1.8.0)', () => {
+  it('is Jaffer HUD: dark, cyan on near-black', () => {
+    const t = THEMES.find((x) => x.id === 'jaffer-hud');
+    expect(t).toMatchObject({ name: 'Jaffer HUD', dark: true, accent: '#5ee6ff' });
+    expect(t!.term.background).toBe('#070d14');
+  });
+});
+
 describe('windowOpacity: the slider counts only while the window blurs what is behind it', () => {
   it('blur off (or anything but true) means opaque, blur on the slider', () => {
     expect(windowOpacity({ opacity: 0.8, blur: true })).toBe(0.8);

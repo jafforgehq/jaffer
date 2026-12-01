@@ -1,5 +1,5 @@
 import { effect } from '@preact/signals';
-import { activePane, cfg, claudeFor, focusPane, historyItems, info, overlay, paneInfo, panes, resumeAsk, toast } from './state';
+import { activePane, cfg, claudeFor, focusPane, historyItems, info, overlay, paneInfo, panes, resumeAsk, toast, usage5h, panelOpen, turnsEnded, claudeLive } from './state';
 import { freshList, lastConversation, newestOnly } from '../shared/history-label';
 import { pinnedIds } from '../shared/history-names';
 import { resumeAction, resumeLine } from '../shared/resume-action';
@@ -28,6 +28,7 @@ export function copyToTerminal(text: string, said: string): void {
 
 /** `askFirst` false: a Claude at its prompt is not asked about (the answer to that question calls it again, and a second question would loop). */
 export function resumeConversation(c: Pick<Conversation, 'id' | 'cwd' | 'title'>, askFirst = true): void {
+  if (overlay.value === 'history') overlay.value = null; // (the answer shows in the terminal)
   const claudeIdle = askFirst && claudeFor(activePane.value)?.state === 'idle';
   const a = resumeAction(info.value, c, { allowTyping: cfg.value?.permissions?.resumeTyping !== false, claudeIdle });
   if (a.kind === 'none') return void toast({ kind: 'error', text: a.why });
@@ -90,6 +91,41 @@ export async function readHistory(): Promise<Conversation[]> {
 
 /** One sequence for every read that replaces `historyItems`: an answer older than the newest read never overwrites it. */
 const newest = newestOnly();
+
+/** (1.4.0) The last 5 hours across the transcripts, read with the list: numbers only, and only with the cost shown. */
+export function loadUsage5h(): void {
+  if (cfg.value?.claude?.showCost === false) return;
+  const n = ++usageAsked;
+  void window.jaffer
+    .call<{ tokens?: unknown; usd?: unknown }>('claude.usage5h', {})
+    .then((r) => n === usageAsked && (usage5h.value = typeof r?.tokens === 'number' ? { tokens: r.tokens, ...(typeof r.usd === 'number' ? { usd: r.usd } : {}) } : null))
+    .catch(() => undefined);
+}
+let usageAsked = 0;
+
+/**
+ * Keeps the list fresh while the window shows something from it: with the panel open (budgets, task titles) or two or more terminals (their
+ * headers' titles) it is read when that begins, when the panel opens and when a turn starts or ends. Not while the list itself is open (it
+ * reads for itself), and never on a timer. Returns the disposer.
+ */
+export function followHistory(): () => void {
+  let seen = '';
+  let wasOpen = false;
+  return effect(() => {
+    if (!cfg.value) return; // (before the settings are known the panel only looks open)
+    const open = panelOpen();
+    const wanted = open || panes.value.length > 1;
+    const turns = `${turnsEnded.value}:${claudeLive.value.reduce((n, s) => n + (s.turns || 0), 0)}`;
+    const opened = open && !wasOpen;
+    wasOpen = open;
+    if (!wanted) return void (seen = '');
+    if (turns === seen && !opened) return;
+    seen = turns;
+    if (overlay.peek() === 'history') return;
+    if (open) loadUsage5h(); // (only the panel shows it)
+    void loadHistory().catch(() => undefined);
+  });
+}
 
 /** Reads the past conversations into `historyItems` (unless a newer read began meanwhile); false when its answer was not the newest. */
 export async function loadHistory(): Promise<boolean> {

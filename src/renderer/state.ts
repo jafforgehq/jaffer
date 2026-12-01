@@ -1,4 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
+import { parseNames } from '../shared/history-names';
+import { taskTitle } from './agents';
 import type { JafferConfig } from '../shared/config';
 import type { ClaudeSession } from '../core/claude/watcher';
 import type { UpdateState } from '../shared/update-policy';
@@ -44,7 +46,7 @@ export interface SessionInfo {
   git?: GitStatus;
 }
 
-export type Overlay = null | 'settings' | 'palette' | 'onboarding' | 'find' | 'recent' | 'keys' | 'learn' | 'tour';
+export type Overlay = null | 'settings' | 'palette' | 'onboarding' | 'find' | 'recent' | 'keys' | 'learn' | 'tour' | 'history';
 
 export const cfg = signal<JafferConfig | null>(null);
 export const daemonUp = signal(true);
@@ -388,7 +390,7 @@ export const usage5h = signal<{ tokens: number; usd?: number } | null>(null);
 export const turnDone = signal(false);
 /**
  * Permission prompts waiting for a click on Allow or Deny (1.2.0, `claude.approvals`, opt-in), as the daemon lists them: what is shown of
- * each and when it stops waiting. Memory only. The title bar's chip and the Now card ask with them; an answer from here or from the
+ * each and when it stops waiting. Memory only. The title bar's chip and the request slot ask with them; an answer from here or from the
  * notification counts as an answered prompt.
  */
 export const approvals = signal<ApprovalView[]>([]);
@@ -721,13 +723,15 @@ effect(() => {
   }
 });
 
+/** The task title of a terminal's Claude ('' for none): from what the window already reads, memory only. */
+export const paneTitle = (pane: string): string => taskTitle(claudeFor(pane)?.id, historyItems.value, parseNames(cfg.value?.history?.names));
+
 /** Bumped by ⇧⌘O: the panel's search takes the keyboard (once per bump, also when the bump opened the panel). */
 export const panelFocusSearch = signal(0);
-/** ⇧⌘O, the menu bar's All Past Conversations…: the panel opens (when closed) with its search focused. */
+/** ⇧⌘O, the panel's button, the menu bar's All Past Conversations…: the list opens over the window with its search focused. */
 export function showConversations(): void {
   if (overlay.value === 'onboarding') return; // (first run has to be answered first)
-  if (overlay.value !== 'find') overlay.value = null; // a dialog would sit over the search (it used to be replaced by the list)
-  if (!panelOpen()) patchPanel({ open: true });
+  overlay.value = 'history';
   panelFocusSearch.value++;
 }
 // ------------------------------------------------------------------ what is new
