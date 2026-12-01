@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import type fs from 'node:fs';
 import { usageByTime } from '../../shared/claude-cost';
 import { MAX_READ } from './cost';
 import { transcriptFiles } from './history';

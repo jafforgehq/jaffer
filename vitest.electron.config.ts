@@ -1,4 +1,8 @@
 import { defineConfig } from 'vitest/config';
+import { SESSION_VARS } from './test/helpers/own-env';
+
+// started from a Jaffer terminal, a run would otherwise inherit its variables, the real JAFFER_HOME among them
+for (const k of SESSION_VARS) delete process.env[k];
 
 export default defineConfig({
   test: {

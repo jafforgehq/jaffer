@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import type fs from 'node:fs';
 import { lines, readAt, transcriptFiles } from './history';
 import { openTranscript } from './transcript-open';
 

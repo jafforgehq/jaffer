@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog as electronDialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, nativeTheme, screen, session, shell, Tray, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog as electronDialog, globalShortcut, ipcMain, Menu, Notification, nativeTheme, screen, session, shell, type MenuItemConstructorOptions } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,14 +16,14 @@ import type { ClaudeSession } from '../core/claude/watcher';
 import type { ApprovalView } from '../core/claude/approvals';
 import type { RpcClient } from '../core/rpc';
 import { VERSION } from '../core/version';
-import { RELEASE_NOTES } from '../generated/release-notes';
-import { effectiveSeen, unseenNotes } from '../shared/whats-new';
 import { bundleProblem, manualResult, RELEASES_URL, signerKind, type UpdateState } from '../shared/update-policy';
 import { CRASH_DIALOG, CRASH_RELOADS, crashAction } from '../shared/crash-policy';
 import { childExitAction, childExitText, LEGACY_DIALOG, LEGACY_NOT_ENDED, legacyDaemonAction, QUIT_BUTTONS, QUIT_CANCEL_ID, QUIT_DEFAULT_ID, quitNeedsConfirm, quitState, shouldAskOnQuit, type QuitAsk } from '../shared/quit-policy';
 import { UpdateController, type UpdaterLike } from './updates';
 import { updaterLog } from './updater-log';
 import { prepareHome } from './prepare-home';
+import { createMenuBar } from './menu-bar';
+import { systemStats } from './system-stats';
 import { resetJaffer } from '../core/reset';
 import { SAVE_TEXT_MAX, safeFileName } from '../shared/save-text';
 import { editorUrl } from '../shared/editor-url';
@@ -32,15 +32,9 @@ import { NOT_ALLOWED, pageMayCall } from '../shared/page-methods';
 import { FocusHold, type HoldKind } from '../shared/focus-hold';
 import { digestDue, digestLine, digestText, type UsageWeeks } from '../shared/usage-week';
 import { CLOSE_ASK, closeDecision, HIDE_HINT } from '../shared/close-action';
-import { RecentCommands } from '../shared/recent-commands';
-import { historyMenuItems, resumeCommand } from '../shared/history-label';
-import { parseNames } from '../shared/history-names';
 import { trashAsk, trashConversations } from './trash-conversations';
-import { MAX_REMOVE, type Conversation } from '../core/claude/history';
-import { TrayIconPlayer, trayMenuLines, trayState, trayTitle, type MenuBarTitle, type TrayFrame } from '../shared/tray-state';
+import { MAX_REMOVE } from '../core/claude/history';
 import type { DayTotal } from '../shared/claude-cost';
-import type { GitStatus } from '../core/session/git-status';
-import { TRAY_ICONS } from '../generated/tray-icons';
 
 /**
  * Electron shell. It owns the window and the macOS-native bits (menu, dock, notifications, global hotkey), and it starts the terminal
@@ -164,7 +158,7 @@ function wireClient(c: RpcClient, o: OwnedDaemon): void {
     if (event === 'pty.command') {
       runningCommands.delete(id);
       maybeNotifyCommand(data as { cmd: string; exit: number | null; durMs: number });
-      recentCommands.add((data as { cmd?: unknown }).cmd as string);
+      menuBar.addCommand((data as { cmd?: unknown }).cmd as string);
     }
     if (event === 'pty.cwd' && paneFolders.has(id) && typeof (data as { cwd?: unknown }).cwd === 'string') paneFolders.set(id, (data as { cwd: string }).cwd);
     if (event === 'session.lifecycle') {
@@ -199,7 +193,7 @@ async function startTerminal(): Promise<void> {
   runningCommands.clear();
   paneFolders.clear();
   prevClaude = []; // a fresh terminal has no Claude yet: nothing of the old one's may count (the quit question, "needs you")
-  syncTrayState(); // (nor the menu bar icon)
+  menuBar.syncState(); // (nor the menu bar icon)
   wireClient(o.client, o);
   void o.exited.then((how) => onChildExit(o, how));
   await syncHotkey();
@@ -308,6 +302,8 @@ async function prepareHomeBounded(): Promise<void> {
 const focus = new FocusHold();
 let lastTerminalNotifyAt = 0;
 let prevClaude: ClaudeSession[] = [];
+/** What the answers finished today cost, from the daemon's `claude.state` (for the menu bar text). */
+let claudeToday: DayTotal | undefined;
 /** The settings the main process acts on itself (kept current from the daemon's config.changed). */
 let appCfg: {
   notifications?: { claudeFinished?: boolean };
@@ -329,7 +325,7 @@ function applyConfig(next: typeof appCfg): void {
   if (dropdownWas && !dropdownOn()) restoreBounds();
   if (changed.systemStats) syncSystemStats();
   if (changed.blur) syncVibrancy();
-  syncMenuBar();
+  menuBar.sync();
 }
 
 /** The window blurs what is behind it, or not (Settings → Appearance → Blur): at the window's creation and at every change. */
@@ -337,38 +333,10 @@ function syncVibrancy(): void {
   if (win && !win.isDestroyed()) win.setVibrancy(vibrancyFor(appCfg));
 }
 
-// ---------------------------------------------------------------- system stats (Settings → Appearance → System stats, off by default)
-
-/** All cores' busy and total time so far: CPU use is the busy share of the time between two samples. */
-function cpuTimes(): { busy: number; total: number } {
-  let busy = 0;
-  let total = 0;
-  for (const { times: t } of os.cpus()) {
-    busy += t.user + t.nice + t.sys + t.irq;
-    total += t.user + t.nice + t.sys + t.irq + t.idle;
-  }
-  return { busy, total };
-}
-let statsTimer: NodeJS.Timeout | null = null;
-let lastCpu = cpuTimes();
-/** Sends CPU and memory in use every 5 s, only while the setting is on and the window exists. */
-function syncSystemStats(): void {
-  const on = appCfg.appearance?.systemStats === true && !!win && !win.isDestroyed();
-  if (on && !statsTimer) {
-    lastCpu = cpuTimes();
-    statsTimer = setInterval(() => {
-      if (!win || win.isDestroyed() || appCfg.appearance?.systemStats !== true) return syncSystemStats();
-      const now = cpuTimes();
-      const total = now.total - lastCpu.total;
-      const cpu = total > 0 ? Math.min(1, Math.max(0, (now.busy - lastCpu.busy) / total)) : 0;
-      lastCpu = now;
-      sendToRenderer('jaffer:system-stats', { cpu, mem: Math.min(1, Math.max(0, 1 - os.freemem() / os.totalmem())) });
-    }, 5000);
-  } else if (!on && statsTimer) {
-    clearInterval(statsTimer);
-    statsTimer = null;
-  }
-}
+const syncSystemStats = systemStats(
+  () => appCfg.appearance?.systemStats === true && !!win && !win.isDestroyed(),
+  (stats) => sendToRenderer('jaffer:system-stats', stats),
+);
 
 /** "Claude finished", after a long turn, while you are looking elsewhere. */
 const finished = new FinishedNotifier({
@@ -409,8 +377,8 @@ function onClaudeState(sessions: ClaudeSession[], today?: DayTotal): void {
   const n = needsYouNotification(prevClaude, sessions, { windowFocused: !!win?.isFocused(), lastTerminalNotifyAt, now: Date.now(), where: whereOf });
   prevClaude = sessions;
   claudeToday = today;
-  if (tray && wasBusy && !claudeBusy()) void refreshPastConversations(); // (a finished turn changes the list)
-  syncTrayState();
+  if (menuBar.exists() && wasBusy && !claudeBusy()) void menuBar.refreshPastConversations(); // (a finished turn changes the list)
+  menuBar.syncState();
   if (!n || focus.hold('needs-you')) return; // (focus mode: no bounce and no notice, one line in the summary instead)
   app.dock?.bounce('critical');
   notify(n.title, n.body, 'needs-you', n.pane, n.session); // (not held again: focus mode returned above)
@@ -786,9 +754,9 @@ function showWindow(): void {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
-    if (dockHidden) app.focus({ steal: true }); // (an app without a Dock icon is not brought to the front by show() alone)
+    if (menuBar.dockHidden()) app.focus({ steal: true }); // (an app without a Dock icon is not brought to the front by show() alone)
   }
-  if (!dockHidden) app.dock?.show(); // (Settings → Only in the menu bar keeps the Dock icon away)
+  if (!menuBar.dockHidden()) app.dock?.show(); // (Settings → Only in the menu bar keeps the Dock icon away)
 }
 
 /** The hotkey and a click on the menu bar icon: a window in front hides, any other is shown. */
@@ -851,7 +819,7 @@ function hideWindow(hint = false): void {
 
 /** The red ✕ and ⌘W (Settings → When I close the window: hide to the menu bar, quit, or ask). */
 function closeWindow(): void {
-  const d = closeDecision({ action: appCfg.window?.closeAction ?? 'menubar', fullScreen: !!win?.isFullScreen(), menuBar: !!tray, running: claudeBusy() || runningCommands.size > 0 });
+  const d = closeDecision({ action: appCfg.window?.closeAction ?? 'menubar', fullScreen: !!win?.isFullScreen(), menuBar: menuBar.exists(), running: claudeBusy() || runningCommands.size > 0 });
   if (d === 'quit') quitFromMenu();
   else if (d === 'ask') void askOnClose();
   else hideWindow(true); // ('hide', or 'leave-full-screen-then-hide': hideWindow leaves full screen first)
@@ -873,7 +841,7 @@ async function askOnClose(): Promise<void> {
 
 /** The first time the window hides while the menu bar icon is there: one notification says where Jaffer went (`window.hintShown`). */
 function maybeHideHint(): void {
-  if (!tray || appCfg.window?.hintShown === true) return;
+  if (!menuBar.exists() || appCfg.window?.hintShown === true) return;
   appCfg = { ...appCfg, window: { ...appCfg.window, hintShown: true } }; // (at once: a second close before the daemon answers says nothing)
   notify(HIDE_HINT.title, HIDE_HINT.body);
   void client?.call('config.patch', { window: { hintShown: true } }).catch(() => undefined);
@@ -993,153 +961,22 @@ function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-// ---------------------------------------------------------------- the menu bar item (Settings → Show Jaffer in the menu bar)
+// ---------------------------------------------------------------- the menu bar item (menu-bar.ts)
 
-let tray: Tray | null = null;
-let trayPlayer: TrayIconPlayer | null = null;
-/** The Dock icon is hidden (Settings → Only in the menu bar, which needs the menu bar icon). */
-let dockHidden = false;
-/** What the answers finished today cost, from the daemon's `claude.state` (for the menu bar text). */
-let claudeToday: DayTotal | undefined;
-/** The last five commands that finished, for the menu (memory only; never a sensitive one). */
-const recentCommands = new RecentCommands();
-/** The newest past Claude conversations for the menu bar's submenu (ids, folders, times and the redacted titles; memory only). Refreshed in the background. */
-let pastConversations: Conversation[] = [];
-let pastBusy: Promise<void> | null = null;
-function refreshPastConversations(): Promise<void> {
-  pastBusy ??= (client?.call<{ items?: Conversation[] }>('claude.history', {}, 10_000) ?? Promise.resolve(undefined))
-    .then((r) => void (Array.isArray(r?.items) && (pastConversations = r.items)))
-    .catch(() => undefined)
-    .finally(() => void (pastBusy = null));
-  return pastBusy;
-}
-/** Ticks the menu bar text every second, only while it shows the running turn's time and a turn runs. */
-let titleTimer: NodeJS.Timeout | null = null;
-const trayImages = new Map<TrayFrame, Electron.NativeImage>();
-
-/** A frame of the icon, a template image (macOS tints it for the menu bar) at 1x and 2x. Throws when it cannot be made. */
-function trayImage(frame: TrayFrame): Electron.NativeImage {
-  let img = trayImages.get(frame);
-  if (!img) {
-    img = nativeImage.createEmpty();
-    img.addRepresentation({ scaleFactor: 1, dataURL: `data:image/png;base64,${TRAY_ICONS[frame].x1}` });
-    img.addRepresentation({ scaleFactor: 2, dataURL: `data:image/png;base64,${TRAY_ICONS[frame].x2}` });
-    if (img.isEmpty()) throw new Error(`tray icon ${frame} did not load`);
-    img.setTemplateImage(true);
-    trayImages.set(frame, img);
-  }
-  return img;
-}
-
-/** The icon is there while the setting is on (and not while the app quits); the Dock icon follows; the icon and its text show the state. */
-function syncMenuBar(): void {
-  const want = appCfg.window?.menuBar !== false && !quitting;
-  if (want && !tray) {
-    try {
-      tray = new Tray(trayImage('idle'));
-      tray.setToolTip('Jaffer');
-      tray.on('click', () => toggleWindow());
-      tray.on('right-click', (e) => void openTrayMenu(!!e.altKey).catch(() => undefined));
-      void refreshPastConversations(); // (the first right click already has the list)
-      trayPlayer = new TrayIconPlayer({
-        show: (f) => {
-          try {
-            tray?.setImage(trayImage(f));
-          } catch {
-            /* the frame before stays */
-          }
-        },
-        setTimer: (fn, ms) => setTimeout(fn, ms),
-        clearTimer: (x) => clearTimeout(x as NodeJS.Timeout),
-      });
-    } catch {
-      destroyTray(); // (no icon, no crash: the window and the Dock work as before)
-    }
-  } else if (!want && tray) destroyTray();
-  syncTrayState();
-  syncDock();
-}
-
-function destroyTray(): void {
-  trayPlayer?.destroy();
-  trayPlayer = null;
-  if (titleTimer) clearInterval(titleTimer);
-  titleTimer = null;
-  tray?.destroy();
-  tray = null;
-}
-
-/** Only in the menu bar hides the Dock icon, and only while the menu bar icon is there to come back to. */
-function syncDock(): void {
-  const hide = !!tray && appCfg.window?.menuBarOnly === true;
-  if (hide === dockHidden || !app.dock) return;
-  dockHidden = hide;
-  if (hide) app.dock.hide();
-  else void app.dock.show();
-}
-
-/** The icon (idle, working, alert) and the text beside it, from the last `claude.state`. */
-function syncTrayState(): void {
-  if (!tray) return;
-  trayPlayer?.set(trayState(prevClaude));
-  syncTrayTitle();
-}
-
-function syncTrayTitle(): void {
-  const mode = (appCfg.window?.menuBarTitle ?? 'off') as MenuBarTitle;
-  tray?.setTitle(trayTitle(mode, { sessions: prevClaude, today: claudeToday, now: Date.now(), showCost: appCfg.claude?.showCost !== false }), { fontType: 'monospacedDigit' });
-  const tick = !!tray && mode === 'time' && trayState(prevClaude) !== 'idle';
-  if (tick && !titleTimer) titleTimer = setInterval(syncTrayTitle, 1_000);
-  else if (!tick && titleTimer) {
-    clearInterval(titleTimer);
-    titleTimer = null;
-  }
-}
-
-/** The menu, built when it opens (so its status lines are current); with ⌥ held, more lines (and the repository's counts). */
-async function openTrayMenu(alt: boolean): Promise<void> {
-  if (!tray) return;
-  const git = alt ? await client?.call<{ git?: GitStatus }>('session.info', {}, 1_000).then((i) => i?.git).catch(() => undefined) : undefined;
-  if (!tray) return;
-  // never block the menu: the last list is used if the daemon is slow (400 ms), and the refresh goes on in the background
-  await Promise.race([refreshPastConversations(), sleep(400)]);
-  if (!tray) return;
-  const visible = !!win && !win.isDestroyed() && win.isVisible();
-  const recent = recentCommands.list();
-  const past = historyMenuItems(pastConversations, os.homedir(), Date.now(), parseNames(appCfg.history?.names));
-  const template: MenuItemConstructorOptions[] = [
-    ...trayMenuLines(prevClaude, Date.now(), { alt, showCost: appCfg.claude?.showCost !== false, git }).map((label) => ({ label, click: () => showWindow() })),
-    { type: 'separator' },
-    ...(unseenNotes(RELEASE_NOTES, effectiveSeen({ seenVersion: appCfg.updates?.seenVersion, onboarded: appCfg.onboarded }, VERSION), VERSION).length
-      ? [{ label: `What's New in ${VERSION}`, click: () => { showWindow(); sendToRenderer('jaffer:menu', 'whats-new'); } } as MenuItemConstructorOptions]
-      : []),
-    visible ? { label: 'Hide Jaffer', click: () => hideWindow() } : { label: 'Show Jaffer', click: () => showWindow() },
-    {
-      label: 'Recent Commands',
-      // a click copies the command (nothing is typed): paste it in the terminal
-      submenu: recent.length ? recent.map((c) => ({ label: c.label, click: () => clipboard.writeText(c.raw) })) : [{ label: 'No commands yet', enabled: false }],
-    },
-    // the newest conversations right in the menu (not behind a submenu): a click copies `claude --resume <id>` (nothing is typed), paste it in the terminal
-    { type: 'separator' },
-    { label: 'Past Claude Conversations', enabled: false },
-    ...(past.length
-      ? past.map((c): MenuItemConstructorOptions => ({ label: c.label, click: () => { const cmd = resumeCommand(c.id); if (cmd) clipboard.writeText(cmd); } }))
-      : [{ label: 'No conversations found', enabled: false } as MenuItemConstructorOptions]),
-    { label: 'All Past Conversations…', accelerator: 'Shift+Cmd+O', click: () => { showWindow(); sendToRenderer('jaffer:menu', 'history'); } },
-    { type: 'separator' },
-    { label: 'Focus Mode', type: 'checkbox', checked: focus.active, click: () => sendToRenderer('jaffer:menu', 'focus-mode') },
-    {
-      label: 'Settings…',
-      click: () => {
-        showWindow();
-        sendToRenderer('jaffer:menu', 'settings');
-      },
-    },
-    { type: 'separator' },
-    { label: 'Quit Jaffer', click: quitFromMenu },
-  ];
-  tray.popUpContextMenu(Menu.buildFromTemplate(template));
-}
+const menuBar = createMenuBar({
+  config: () => appCfg,
+  client: () => client,
+  sessions: () => prevClaude,
+  today: () => claudeToday,
+  quitting: () => quitting,
+  visible: () => !!win && !win.isDestroyed() && win.isVisible(),
+  focusMode: () => focus.active,
+  show: showWindow,
+  hide: () => hideWindow(),
+  toggle: toggleWindow,
+  quit: quitFromMenu,
+  menu: (id) => sendToRenderer('jaffer:menu', id),
+});
 
 // ---------------------------------------------------------------- ipc
 
@@ -1407,7 +1244,7 @@ async function confirmQuit(ask: QuitAsk): Promise<void> {
 // The app's last step: its child is told to end (its pipe ends), given QUIT_WAIT_MS, then killed; then the app exits.
 app.on('will-quit', (e) => {
   globalShortcut.unregisterAll();
-  destroyTray();
+  menuBar.destroy();
   const o = owned;
   if (childStopped || !o || o.ended) return;
   e.preventDefault();
