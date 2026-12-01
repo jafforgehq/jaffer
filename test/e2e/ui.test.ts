@@ -924,7 +924,7 @@ describe('Jaffer UI end to end', () => {
       // the tooltip: the session clock, the cost (only with showCost), the running agents (never their ids)
       await inject([{ ...base, turnStartedAtAgo: 10_000, cost: { usd: 0.2, total: 1.2, at: 1 }, subagents: [{ id: 'agent-secret-id-7', status: 'running', startAgo: 130_000 }, { id: 'done-1', status: 'done', startAgo: 10_000 }] }]);
       await until(async () => /Claude · 42 min · 9 turns · ≈ \$1\.20/.test((await page.getAttribute('.session-pill .running', 'title')) ?? ''), 4_000, 'the session clock');
-      let tip = (await page.getAttribute('.session-pill .running', 'title')) ?? '';
+      const tip = (await page.getAttribute('.session-pill .running', 'title')) ?? '';
       expect(tip).toMatch(/Agent 1 · 2m 1\ds/);
       expect(tip).not.toMatch(/Agent 2|secret|done-1/);
       await cfgPatch({ claude: { showCost: false } });
@@ -2262,7 +2262,7 @@ describe('Jaffer UI end to end', () => {
     await page.click('.sp-convos .conv-refresh');
     await until(async () => (await mine()).length === 3, 5_000, 'the three planted conversations');
     expect(await histCalls()).toBe(1);
-    let rows = await mine();
+    const rows = await mine();
     expect(rows.map((r) => r.id)).toEqual([sid(71), sid(72), sid(73)]);
     expect([rows[0]!.day, rows[1]!.day]).toEqual(['Today', 'Yesterday']);
     expect(rows[2]!.day).toMatch(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)( \d{4})?$/);
@@ -2359,9 +2359,9 @@ describe('Jaffer UI end to end', () => {
     expect((await mine()).map((r) => r.sel)).toEqual([false, false, true]);
     await page.keyboard.press('Enter');
     await until(async () => (await typedLast()) === resumes(73), 3_000, 'Enter on the row the arrows reached');
-    let copied = await written();
+    const copied = await written();
     typed = await typedCount();
-    let reads = await histCalls();
+    const reads = await histCalls();
     await page.focus('.sp-convos .conv-search input');
     await page.keyboard.press('Shift+Tab');
     expect(await page.evaluate(() => document.activeElement?.classList.contains('conv-refresh'))).toBe(true);

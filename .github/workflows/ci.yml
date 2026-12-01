@@ -44,6 +44,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '0' # the Electron-driven step below launches it
       - run: npm run typecheck
+      - run: npm run lint
       - run: node scripts/gen-shell.mjs --check
       - name: Use an empty home from here on (the tests never touch the owner's real files, Claude Code or its login)
         run: |
