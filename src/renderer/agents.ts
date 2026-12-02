@@ -59,6 +59,8 @@ export interface JumpItem {
   /** The terminal's key in the grid: "⌘2". */
   hint: string;
   state: AgentRow['state'];
+  /** Unique among the rows of the bar (two requests of one terminal with one line are two rows). */
+  key: string;
 }
 
 /**
@@ -71,8 +73,8 @@ export function jumpItems(rows: AgentRow[], name: (pane: string) => string, wait
   const needs: JumpItem[] = [];
   for (const a of waiting) {
     const r = row(paneOf(a.sessionId) ?? '');
-    if (r) needs.push({ pane: r.pane, title: `${name(r.pane)} wants to use ${a.tool}: ${a.detail}`, hint: `⌘${r.n}`, state: 'needs-you' });
+    if (r) needs.push({ pane: r.pane, title: `${name(r.pane)} wants to use ${a.tool}: ${a.detail}`, hint: `⌘${r.n}`, state: 'needs-you', key: `need:${a.id}` });
   }
-  const agents: JumpItem[] = rows.length >= 2 ? rows.map((r) => ({ pane: r.pane, title: name(r.pane), hint: `⌘${r.n}`, state: r.state })) : [];
+  const agents: JumpItem[] = rows.length >= 2 ? rows.map((r) => ({ pane: r.pane, title: name(r.pane), hint: `⌘${r.n}`, state: r.state, key: `agent:${r.pane}` })) : [];
   return { needs, agents };
 }

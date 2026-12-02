@@ -251,12 +251,16 @@ function conform(value: unknown, ref: unknown): unknown {
   return typeof value === typeof ref ? value : ref;
 }
 
+/** The font list of 1.8.0 and before: a config that still holds exactly this one never chose a font, so it gets the new default (1.9.0 bundles JetBrains Mono). */
+const OLD_FONT_DEFAULT = 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace';
+
 export class ConfigStore {
   readonly onChange = new Emitter<JafferConfig>();
   private cfg: JafferConfig;
 
   constructor(private paths: JafferPaths) {
     this.cfg = conform(merge(structuredClone(DEFAULT_CONFIG), readJson<unknown>(paths.config, {})), DEFAULT_CONFIG) as JafferConfig;
+    if (this.cfg.appearance.fontFamily === OLD_FONT_DEFAULT) this.cfg.appearance.fontFamily = DEFAULT_CONFIG.appearance.fontFamily;
   }
 
   get(): JafferConfig {

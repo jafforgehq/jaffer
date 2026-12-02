@@ -126,13 +126,14 @@ export function AgentBody({ pane, focused }: { pane: string; focused: boolean })
 }
 
 /** A round gauge: a ring filled to `value` (0 to 1) when there is a scale to measure against, else a plain ring with the number inside (the cost figures are estimates with no limit here). */
-function Gauge({ kind, label, text, value, level }: { kind: string; label: string; text: string; value: number | null; level?: 'ok' | 'warn' | 'danger' }): VNode {
+function Gauge({ kind, label, text, value, level, title }: { kind: string; label: string; text: string; value: number | null; level?: 'ok' | 'warn' | 'danger'; title?: string }): VNode {
   const meter = value !== null;
   return (
     <div
       class="gauge"
       data-kind={kind}
       data-level={level}
+      title={title}
       role={meter ? 'meter' : 'img'}
       aria-label={`${label}: ${text}`}
       aria-valuemin={meter ? 0 : undefined}
@@ -156,8 +157,8 @@ function Gauges({ s }: { s: ReturnType<typeof currentClaude> }): VNode | null {
   const five = usage5h.value;
   const items: VNode[] = [];
   if (ctx !== null) items.push(<Gauge key="context" kind="context" label="context" text={`${Math.round(ctx * 100)}%`} value={ctx} level={ctx >= 0.9 ? 'danger' : ctx >= 0.7 ? 'warn' : 'ok'} />);
-  if (today && today.usd > 0) items.push(<Gauge key="today" kind="today" label="today" text={formatUsd(today.usd)} value={budget > 0 ? Math.min(1, today.usd / budget) : null} level={budget > 0 ? (today.usd >= budget ? 'danger' : today.usd >= budget * 0.8 ? 'warn' : 'ok') : undefined} />);
-  if (five && typeof five.usd === 'number' && five.usd > 0) items.push(<Gauge key="usage5h" kind="usage5h" label="last 5 h" text={formatUsd(five.usd)} value={null} />);
+  if (today && today.usd > 0) items.push(<Gauge key="today" kind="today" label="today" text={formatUsd(today.usd)} title={COST_ESTIMATE} value={budget > 0 ? Math.min(1, today.usd / budget) : null} level={budget > 0 ? (today.usd >= budget ? 'danger' : today.usd >= budget * 0.8 ? 'warn' : 'ok') : undefined} />);
+  if (five && typeof five.usd === 'number' && five.usd > 0) items.push(<Gauge key="usage5h" kind="usage5h" label="last 5 h" text={formatUsd(five.usd)} title={COST_ESTIMATE} value={null} />);
   return items.length ? <div class="sp-gauges">{items}</div> : null;
 }
 

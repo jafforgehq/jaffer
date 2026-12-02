@@ -111,7 +111,7 @@ function jumpRows(): { needs: BarRow[]; agents: BarRow[] } {
   const rows = agentRows(panes.value, activePane.value, claudeFor, approvals.value);
   const live = claudeLive.value;
   const j = jumpItems(rows, paneName, approvals.value, (id) => live.find((s) => s.id === id)?.pane ?? null);
-  const row = (x: (typeof j.needs)[number], section: string): BarRow => ({ id: `jump:${section}:${x.pane}:${x.title}`, title: x.title, section, keys: x.hint, mark: x.state, run: () => focusPane(x.pane) });
+  const row = (x: (typeof j.needs)[number], section: string): BarRow => ({ id: `jump:${x.key}`, title: x.title, section, keys: x.hint, mark: x.state, run: () => focusPane(x.pane) });
   return { needs: j.needs.map((x) => row(x, 'Needs you')), agents: j.agents.map((x) => row(x, 'Agents')) };
 }
 
@@ -148,7 +148,7 @@ export function Palette(): VNode {
       .concat(convs);
   }, [q, items, namesList, jumpKey]);
   const total = results.length;
-  useEffect(() => setSel(0), [q, items]); // (a list read again moves the rows: the selection starts over)
+  useEffect(() => setSel(0), [q, items, jumpKey]); // (a list read again, or a request that comes or goes, moves the rows: the selection starts over)
   useEffect(() => {
     list.current?.querySelector('.pal-row.sel')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
@@ -911,7 +911,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
             <div class="set-sec" data-sec="integrations">
               <h4>Claude Code</h4>
               <p class="lede">Jaffer follows the Claude Code you run in its terminal, through hooks: the companion and the notification show what Claude is doing. Install and sign-in help is right here too; Claude is optional.</p>
-              <SignInStep onDone={refresh} />
+              {!searching && <SignInStep onDone={refresh} />}
               <Field buttons label="Claude Code" hint={claude ? (claude.claudeInstalled ? (claude.hooks ? 'hooks on' : 'hooks off') : 'not found on PATH') : '…'}>
                 <span class="row">
                   <button class={claude?.hooks ? 'btn' : 'btn primary'} disabled={busy === 'cc' || !claude?.claudeInstalled} onClick={() => void run('cc', () => call('setup.claude.install', {}), 'Claude Code is connected: Jaffer’s hooks are installed.')}>
@@ -960,7 +960,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                 <Switch checked={c.claude?.turnSummary !== false} onChange={(v) => set({ claude: { turnSummary: v } })} />
               </Field>
               <p class="lede">Answering permission prompts from the notification is in Privacy and permissions.</p>
-              <HookHealth />
+              {!searching && <HookHealth />}
             </div>
           )}
 
@@ -972,7 +972,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
             </div>
           )}
 
-          {section === 'help' && (
+          {!searching && section === 'help' && (
             <>
               <h4>Help</h4>
               <p class="lede">New to Claude Code? A short tour of the window, the words in plain language, and a tip the first time something new comes up.</p>
@@ -996,8 +996,8 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
               </Field>
             </>
           )}
-          {section === 'reset' && <ResetSection />}
-          {section === 'updates' && <UpdatesSection auto={c.updates?.auto !== false} onAuto={(v) => set({ updates: { auto: v } })} />}
+          {!searching && section === 'reset' && <ResetSection />}
+          {!searching && section === 'updates' && <UpdatesSection auto={c.updates?.auto !== false} onAuto={(v) => set({ updates: { auto: v } })} />}
         </div>
       </div>
     </Modal>

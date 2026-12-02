@@ -738,9 +738,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 /* The companion: a scene in a corner of the terminal card. Every pose is a [data-mood] state (so it is right with Animations off too); the motion is only
    added under :root:not([data-motion='off']), and macOS Reduce motion stops it through the global rule below. */
 .pet-corner { position: absolute; right: 22px; bottom: 10px; z-index: 3; pointer-events: none; opacity: 0.94; display: flex; flex-direction: row-reverse; align-items: flex-end; scale: var(--pet-scale, 1); transform-origin: right bottom; } /* Companion size: drawn bigger or smaller from the bottom right corner, no reflow; Pet.tsx sets --pet-scale (the chosen factor, kept to half of the terminal's width and height) */
-/* poses */
-/* what it works with (data-tool): a prop per kind of work; shell is the digging as it is. Shown by the attribute alone, so they also stand there with Animations off. */
-/* quiet for ten minutes (data-idle): dimmer, lower, eyes shut, Zzz */
 .scene[data-idle='doze'] { opacity: 0.5; --m: 6; }
 /* "Fixed it!": sparks fly out of the companion's middle (drawn only with Animations on; Reduce motion hides it) */
 .pet-burst { position: absolute; right: 56px; top: 30px; width: 0; height: 0; pointer-events: none; }
@@ -767,7 +764,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 @keyframes pet-sweat { 0% { transform: translateY(-2px) scale(0.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(9px) scale(1); opacity: 0; } }
 
 
-/* the props move (Animations on; macOS Reduce motion ends them at the still prop) */
 @keyframes pet-flip { 0%, 30% { transform: scaleX(1); } 60%, 100% { transform: scaleX(-0.85); } }
 @keyframes pet-wave { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes pet-tilt { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
@@ -776,7 +772,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 :root:not([data-motion='off']) .pet-spark { animation: pet-burst 1.2s ease-out both; }
 
 @keyframes pet-enter { from { transform: translateY(18px) scale(0.7); opacity: 0; } }
-/* the helpers dig a beat apart, so the crew does not move as one */
 
 /* ---- companions: the scenes (Core, Matrix, Agent network, Warp, Radar).
    The base style of everything is a still pose per [data-mood]; motion is added only under :root:not([data-motion='off']),
@@ -1334,6 +1329,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .cost-chip[data-today].danger { color: var(--danger); }
 
 /* ---- 1.9.0: gauges, glow, glass toasts ---- */
+@media (max-height: 560px) { .sp-gauges, .sp-foot .now-worked, .sp-foot .now-details-toggle, .sp-foot .now-details { display: none; } } /* a short window gives up the gauges and the day's figures first, so the cards and the buttons stay in it */
 .sp-gauges { display: flex; gap: 8px; justify-content: space-around; padding: 4px 2px 6px; }
 .gauge { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .gauge-ring { width: 52px; height: 52px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1turn), var(--hover) 0); -webkit-mask: radial-gradient(circle, transparent 0 60%, #000 62%); mask: radial-gradient(circle, transparent 0 60%, #000 62%); }
@@ -1343,6 +1339,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .gauge-num { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; place-items: center; font: 600 10.5px var(--font-ui, sans-serif); font-variant-numeric: tabular-nums; color: var(--text); }
 .gauge small { font-size: 10.5px; color: var(--faint); white-space: nowrap; }
 .panes:not([data-count='1']) > .pane { border-radius: 12px; }
+.panes:not([data-count='1']) > .pane::after, .pane[data-remote]::before { border-radius: inherit; }
 .panes:not([data-count='1']) > .pane[data-focused] { box-shadow: 0 0 0 1px var(--accent-line), 0 0 22px color-mix(in srgb, var(--accent) 18%, transparent); }
 .ap-slot { box-shadow: 0 0 22px color-mix(in srgb, var(--warn) 22%, transparent); }
 .toast { backdrop-filter: blur(14px) saturate(1.3); background: color-mix(in srgb, var(--raised-2) 80%, transparent); }
@@ -1354,5 +1351,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .settings-search input::-webkit-search-cancel-button { display: none; }
 .set-sec { display: contents; }
 .set-sec[hidden], .settings .field[hidden], .settings-none[hidden] { display: none !important; }
-.settings-body[data-searching] .set-sec > :not(.field):not(h4) { display: none; }
+.settings-body[data-searching] .set-sec > :not(.field):not(h4):not(.pv-list) { display: none; }
+.settings-body[data-searching] .pv-locked { display: none; }
 .settings-none { margin: 18px 0; color: var(--faint); font-size: 12.5px; }

@@ -221,6 +221,11 @@ describe('Jaffer glass UI (1.9.0)', () => {
       await until(async () => (await page.getAttribute('.tm-row[data-focused]', 'data-pane')) === ids[1], 5_000, 'the needy terminal to take focus');
       expect(await page.evaluate(() => [(window as any).__glassWrites, (window as any).__glassAnswers])).toEqual([0, 0]);
       expect(await page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true); // the keyboard is in a terminal again
+      // two requests of one terminal with the same line are two rows (one key each)
+      await page.evaluate((x) => (window as any).__event('claude.approvals', x), { items: [{ id: 'g-2', sessionId: 'c-2', tool: 'Bash', detail: 'npm test', allowable: true, expiresAt: Date.now() + 20_000 }, { id: 'g-3', sessionId: 'c-2', tool: 'Bash', detail: 'npm test', allowable: true, expiresAt: Date.now() + 20_000 }] });
+      await openBar();
+      expect(await page.locator('.palette .pal-row', { hasText: 'wants to use Bash: npm test' }).count()).toBe(2);
+      await closeBar();
       // typing "agents" finds both terminals by their section as well
       await openBar();
       await page.fill('.palette .pal-input input', 'agents');
@@ -306,7 +311,9 @@ describe('Jaffer glass UI (1.9.0)', () => {
       await menu('split-terminal');
       await until(async () => (await panes()).length === 2, 10_000, 'two terminals');
       const ids = await panes();
-      await inject([{ id: 'k-2', pane: ids[1], state: 'needs-you', turnStartedAtAgo: 3_000, tool: { name: 'Bash', id: 'k2' } }]);
+      // with cost figures on (the default) and today's cost known, the gauges are there to take room too
+      await inject([{ id: 'k-2', pane: ids[1], state: 'needs-you', turnStartedAtAgo: 3_000, tool: { name: 'Bash', id: 'k2' }, context: { tokens: 300_000, window: 1_000_000 } }], { usd: 0.13, date: new Date().toISOString().slice(0, 10) });
+      await menu('focus-terminal-2');
       await page.evaluate((x) => (window as any).__event('claude.approvals', x), { items: [{ id: 'k-a', sessionId: 'k-2', tool: 'Bash', detail: 'ls', allowable: true, expiresAt: Date.now() + 25_000 }] });
       await page.waitForSelector('.ap-slot');
       await page.setViewportSize({ width: 640, height: 420 });
@@ -409,6 +416,13 @@ describe('Jaffer glass UI (1.9.0)', () => {
     await page.fill('.settings-search input', 'command blocks');
     await until(async () => (await labels()).includes('Command blocks'), 3_000, 'a setting of another section');
     expect((await page.$$eval('.settings-body h4:not([hidden])', (els) => els.map((e) => e.textContent)))).toContain('Terminal');
+    // a privacy switch is found and shown (its list is not hidden), without the always-locked note
+    await page.fill('.settings-search input', 'explain the last answer');
+    await until(async () => (await labels()).some((l) => l.startsWith('Explain the last answer')), 3_000, 'the Explain switch');
+    expect(await page.locator('.settings-body .pv-list').isVisible()).toBe(true);
+    expect(await page.locator('.settings-body .pv-locked').isVisible()).toBe(false);
+    // typing starts nothing hidden: no sign-in step is mounted behind the results
+    expect(await page.locator('.settings-body .ob-signin').count()).toBe(0);
     // nothing matches
     await page.fill('.settings-search input', 'zzzzqqq');
     await page.waitForSelector('.settings-none:not([hidden])');
@@ -417,8 +431,39 @@ describe('Jaffer glass UI (1.9.0)', () => {
     await page.fill('.settings-search input', '');
     await until(async () => (await labels()).includes('Font size') && !(await labels()).includes('Command blocks'), 3_000, 'the section back');
     expect(await page.locator('.settings-none:not([hidden])').count()).toBe(0);
+    // from the Reset tab a search shows only settings: no reset controls under the results
+    await page.click('.settings-nav button:text-is("Reset")');
+    await page.waitForSelector('.settings-body h4:text-is("Reset")');
+    await page.fill('.settings-search input', 'blur');
+    await until(async () => (await labels()).includes('Blur behind the window'), 3_000, 'the Blur setting from the Reset tab');
+    expect(await page.locator('.settings-body h4:text-is("Reset")').count()).toBe(0);
+    await page.fill('.settings-search input', '');
     await shot('glass-settings');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.settings', { state: 'detached' });
   }, 60_000);
+
+  it('the companion fits a narrow pane (four terminals at 640 px): smaller, never over the next pane', async () => {
+    await endClaude();
+    await cfgPatch({ panel: { open: true, width: 300 }, appearance: { companion: 'core', petSize: 'normal', pet: true } });
+    try {
+      for (const n of [2, 3, 4]) {
+        await menu('split-terminal');
+        await until(async () => (await panes()).length === n, 10_000, `${n} terminals`);
+      }
+      await page.setViewportSize({ width: 640, height: 640 });
+      await sleep(600);
+      for (const id of await panes()) {
+        const pane = (await page.locator(`.pane[data-pane="${id}"]`).boundingBox())!;
+        const pet = (await page.locator(`.pane[data-pane="${id}"] .pet-corner`).boundingBox())!;
+        expect(pet.x, id).toBeGreaterThanOrEqual(pane.x - 0.5);
+        expect(pet.x + pet.width, id).toBeLessThanOrEqual(pane.x + pane.width + 0.5);
+        expect(pet.y + pet.height, id).toBeLessThanOrEqual(pane.y + pane.height + 0.5);
+      }
+    } finally {
+      await page.setViewportSize({ width: 1360, height: 860 });
+      for (const id of (await panes()).slice(1).reverse()) await page.evaluate((p) => window.jaffer.call('pane.close', { pane: p }), id);
+      await until(async () => (await panes()).length === 1, 10_000, 'one terminal again');
+    }
+  }, 90_000);
 });

@@ -283,6 +283,14 @@ describe('session.stayAwake, and the autoResume an old config may still have', (
 });
 
 describe('appearance.fontFamily (1.9.0)', () => {
+  it('an upgraded config that still holds the old default list gets the new default; a font the person chose is kept', () => {
+    const old = 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace';
+    fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { fontFamily: old } }));
+    expect(new ConfigStore(env.paths).get().appearance.fontFamily).toBe(DEFAULT_CONFIG.appearance.fontFamily);
+    fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { fontFamily: 'Fira Code, monospace' } }));
+    expect(new ConfigStore(env.paths).get().appearance.fontFamily).toBe('Fira Code, monospace');
+  });
+
   it('starts with the bundled JetBrains Mono and keeps system monospace fonts behind it, so a font that fails to load still leaves a terminal font', () => {
     const f = DEFAULT_CONFIG.appearance.fontFamily;
     expect(f.startsWith('"JetBrains Mono"')).toBe(true);

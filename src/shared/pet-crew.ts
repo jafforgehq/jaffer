@@ -1,6 +1,6 @@
 export type CrewMood = 'dig' | 'cheer';
 
-/** At most this many helper moles beside the main one: a corner of the terminal is only so wide. */
+/** At most this many satellites beside the core: a corner of the terminal is only so wide. */
 export const MAX_CREW = 3;
 
 /** One satellite per running background agent (Claude's subagents). */

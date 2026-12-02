@@ -46,11 +46,6 @@ function IdleAsk({ n, onEnd, onCancel }: { n: number; onEnd: () => void; onCance
   );
 }
 
-/**
- * The side panel's Agents section (the Terminals section of 1.5.0): one card per terminal, in grid order (Claude's state, its name, split
- * here, zoom, close). The focused terminal's card and those that need the person are expanded (`AgentBody`); the others show one line. A click on
- * the name focuses it; double-click or F2 renames it (memory only); drag a row, or ⌥↑ / ⌥↓, to reorder. Nothing here types into a shell.
- */
 /** How full this terminal's context window is, in percent, or null (not known, or cost figures are off: the context is read from the token counts). */
 function ctxOf(pane: string): number | null {
   const s = claudeFor(pane);
@@ -59,6 +54,11 @@ function ctxOf(pane: string): number | null {
   return f === null ? null : f * 100;
 }
 
+/**
+ * The side panel's Agents section (the Terminals section of 1.5.0): one card per terminal, in grid order (Claude's state, its name, split
+ * here, zoom, close). The focused terminal's card and those that need the person are expanded (`AgentBody`); the others show one line. A click on
+ * the name focuses it; double-click or F2 renames it (memory only); drag a row, or ⌥↑ / ⌥↓, to reorder. Nothing here types into a shell.
+ */
 export function Terminals(): VNode {
   const list = panes.value;
   const focused = activePane.value;

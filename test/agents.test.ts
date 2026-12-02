@@ -100,6 +100,15 @@ describe('jumpItems: what the command bar adds to its list', () => {
     expect(jumpItems(rowsOf(['main', 'p2'], [r]), name, [r], paneOf).needs).toEqual([]);
   });
 
+  it('gives every row its own key, also for two requests of one terminal with the same line', () => {
+    const r1 = ask('r1', 'a');
+    const r2 = ask('r2', 'a');
+    const { needs, agents } = jumpItems(rowsOf(['main', 'p2'], [r1, r2]), name, [r1, r2], paneOf);
+    const keys = [...needs, ...agents].map((x) => x.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(needs.map((x) => x.title)).toEqual(['api wants to use Bash: ls', 'api wants to use Bash: ls']);
+  });
+
   it('keeps one item per request, oldest first', () => {
     const r1 = ask('r1', 'a');
     const r2 = ask('r2', 'b');

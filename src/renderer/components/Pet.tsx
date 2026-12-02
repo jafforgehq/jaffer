@@ -178,7 +178,10 @@ export function Pet({ pane }: { pane: string }): VNode | null {
     if (!el || !area) return;
     const fit = () => {
       const cap = Math.min((0.5 * area.clientWidth) / (el.offsetWidth || 1), (0.5 * area.clientHeight) / (el.offsetHeight || 1)); // offset sizes are the unscaled layout size
-      el.style.setProperty('--pet-scale', String(want > 1 ? Math.max(1, Math.min(want, cap)) : want));
+      // (1.9.0) a pane narrower or shorter than the scene (four terminals in a small window) shrinks it, to half at most
+      const room = Math.min((area.clientWidth - 24) / (el.offsetWidth || 1), (area.clientHeight - 24) / (el.offsetHeight || 1)); // (24: the corner's own margin and a little air)
+      const base = want > 1 ? Math.max(1, Math.min(want, cap)) : want;
+      el.style.setProperty('--pet-scale', String(Math.max(0.5, Math.min(base, room))));
     };
     fit();
     const ro = new ResizeObserver(fit);
