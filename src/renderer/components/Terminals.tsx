@@ -6,12 +6,14 @@ import { idleToClose } from '../../shared/pane-tools';
 import { nowCardModel } from '../panel';
 import { agentRows } from '../agents';
 import { AgentBody } from './Agents';
+import { AgentMark } from './AgentMark';
+import { contextShare } from '../../shared/pet-fx';
 import { closeTerminal, endTerminal, splitTerminal, whatRuns } from './PaneTree';
 import { terminals } from './TerminalView';
 import { IconPlus, IconSplit, IconX, IconZoom } from './icons';
 
 /** What a row says under the name: Claude's cost and context (with `claude.showCost`, as the Now card has them), else what runs there, else "idle". */
-function secondLine(id: string): string {
+function secondLine(id: string, state: 'none' | 'idle' | 'working' | 'needs-you'): string {
   const c = cfg.value?.claude;
   const s = claudeFor(id);
   if (s && c?.showCost !== false) {
@@ -20,7 +22,7 @@ function secondLine(id: string): string {
     if (figures) return figures;
   }
   const busy = paneInfo.value[id]?.busy;
-  if (!busy) return 'idle';
+  if (!busy) return state === 'working' ? 'working' : state === 'needs-you' ? 'needs you' : 'idle'; // (a working Claude without cost figures says so)
   const shown = safeCommand(busy).replace(/\s+/g, ' ').trim().slice(0, 60);
   return busy === 'command' || shown === '(hidden)' ? 'running a command' : shown;
 }
@@ -42,6 +44,14 @@ function IdleAsk({ n, onEnd, onCancel }: { n: number; onEnd: () => void; onCance
       </div>
     </div>
   );
+}
+
+/** How full this terminal's context window is, in percent, or null (not known, or cost figures are off: the context is read from the token counts). */
+function ctxOf(pane: string): number | null {
+  const s = claudeFor(pane);
+  if (!s || s.state === 'ended' || cfg.value?.claude?.showCost === false) return null;
+  const f = contextShare(s.context);
+  return f === null ? null : f * 100;
 }
 
 /**
@@ -154,7 +164,7 @@ export function Terminals(): VNode {
               }}
               onDragEnd={() => (setDrag(null), setOver(null))}
             >
-              <span class="tm-dot" aria-hidden="true" />
+              <AgentMark state={r.state} ctx={ctxOf(id)} />
               <span class="tm-line">
                 {editing === id ? (
                   <input
@@ -191,7 +201,7 @@ export function Terminals(): VNode {
                 {paneTitle(id) && <span class="tm-task" title={paneTitle(id)}>{paneTitle(id)}</span>}
               </span>
               <span class="tm-n">{`⌘${r.n}`}</span>
-              <span class="tm-meta">{secondLine(id)}</span>
+              <span class="tm-meta">{secondLine(id, r.state)}</span>
               <span class="tm-acts">
                 <button class="icon-btn sm tm-split" aria-label="Split here" title="A new terminal in this folder" disabled={list.length >= MAX_PANES} onClick={() => void splitTerminal(id)}>
                   <IconSplit size={12} />

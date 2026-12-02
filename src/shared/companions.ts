@@ -1,19 +1,18 @@
-/** The little animation in the corner of the terminal. The mole is the original; the rest are scenes. */
+/** The little animation in the corner of the terminal: the Core by default, and a few other scenes. */
 export const COMPANIONS = [
-  { id: 'mole', name: 'Mole', blurb: 'digs while something runs; a helper mole for every agent' },
+  { id: 'core', name: 'Core', blurb: 'rings and a glowing centre; a satellite for every agent' },
   { id: 'matrix', name: 'Matrix', blurb: 'digital rain; every agent is a bright column' },
   { id: 'agents', name: 'Agent network', blurb: 'nodes passing data back and forth' },
   { id: 'warp', name: 'Warp', blurb: 'a starfield at speed, a wingman per agent' },
   { id: 'radar', name: 'Radar', blurb: 'a sweep and a blip per agent' },
-  { id: 'core', name: 'Reactor core', blurb: 'rings, energy bars and orbiting agents' },
   { id: 'cat', name: 'Cat', blurb: 'types while Claude works, a kitten per agent' },
   { id: 'garden', name: 'Garden', blurb: 'a plant that grows while Claude works and blooms when it is done' },
 ] as const;
 
 export type Companion = (typeof COMPANIONS)[number]['id'];
-export const DEFAULT_COMPANION: Companion = 'mole';
+export const DEFAULT_COMPANION: Companion = 'core';
 
-/** Whatever a config file says, a companion that exists: anything else (a typo, a variant from a newer version) is the mole. */
+/** Whatever a config file says, a companion that exists: anything else (a typo, a variant from a newer version, the mole that older versions had) is the Core. */
 export function companionOf(v: unknown): Companion {
   return COMPANIONS.some((c) => c.id === v) ? (v as Companion) : DEFAULT_COMPANION;
 }

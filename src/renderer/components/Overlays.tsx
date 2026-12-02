@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { VNode } from 'preact';
-import { activePane, appVersion, cfg, claudeLive, commands, dismissToast, fmtAgo, glossaryAt, historyItems, homeDir, lastFind, openGlossary, overlay, pasteAsk, patchConfig, pins, safeCommand, setTips, settingsAt, startTour, toast, updateState, type ClaudeAuthState } from '../state';
+import { activePane, appVersion, approvals, cfg, claudeFor, claudeLive, commands, dismissToast, fmtAgo, focusPane, glossaryAt, historyItems, homeDir, lastFind, openGlossary, overlay, paneName, panes, pasteAsk, patchConfig, pins, safeCommand, setTips, settingsAt, startTour, toast, updateState, type ClaudeAuthState } from '../state';
 import { conversationName, paletteConversations } from '../../shared/history-label';
+import { agentRows, jumpItems } from '../agents';
+import { AgentMark, type MarkState } from './AgentMark';
 import { filterRecent, groupByFolder, type RecentMode } from '../../shared/recent-commands';
 import { SECTION_ORDER, filterShortcuts, shortcutGroups } from '../../shared/shortcuts';
 import { parseNames } from '../../shared/history-names';
@@ -101,6 +103,18 @@ export function History(): VNode {
   );
 }
 
+/** A row of the bar: an action, or (1.9.0) a jump to a terminal, which carries the state its mark shows. */
+type BarRow = Action & { mark?: MarkState };
+
+/** The terminals the bar can jump to, and the requests that wait (only a focus: a jump types nothing and answers nothing). */
+function jumpRows(): { needs: BarRow[]; agents: BarRow[] } {
+  const rows = agentRows(panes.value, activePane.value, claudeFor, approvals.value);
+  const live = claudeLive.value;
+  const j = jumpItems(rows, paneName, approvals.value, (id) => live.find((s) => s.id === id)?.pane ?? null);
+  const row = (x: (typeof j.needs)[number], section: string): BarRow => ({ id: `jump:${x.key}`, title: x.title, section, keys: x.hint, mark: x.state, run: () => focusPane(x.pane) });
+  return { needs: j.needs.map((x) => row(x, 'Needs you')), agents: j.agents.map((x) => row(x, 'Agents')) };
+}
+
 export function Palette(): VNode {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
@@ -111,13 +125,15 @@ export function Palette(): VNode {
   useEffect(() => void loadHistory().catch(() => undefined), []); // (an answer older than the newest read is not kept)
   const items = historyItems.value;
   const namesList = cfg.value?.history?.names;
-  const results = useMemo<Action[]>(() => {
+  const jumps = jumpRows();
+  const jumpKey = jumps.needs.map((x) => x.id).join('|') + '#' + jumps.agents.map((x) => `${x.id}:${x.mark}`).join('|');
+  const results = useMemo<BarRow[]>(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return [...actions].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+    if (!t) return [...jumps.needs, ...jumps.agents, ...[...actions].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section))];
     const names = parseNames(namesList);
     // with two characters or more, up to 5 past conversations by name, title or folder: Enter resumes one as a click in the panel does
     const convs = paletteConversations(items, q, homeDir(), names).map<Action>((c) => ({ id: `conv:${c.id}`, title: conversationName(c, names, homeDir()), section: 'Conversation', run: () => resumeConversation(c) }));
-    return actions
+    return [...jumps.needs, ...jumps.agents, ...actions]
       .map((a) => {
         const hay = `${a.title} ${a.section} ${a.keywords ?? ''}`.toLowerCase();
         let s = 0;
@@ -130,9 +146,9 @@ export function Palette(): VNode {
       .map((x) => x.a)
       .slice(0, 55)
       .concat(convs);
-  }, [q, items, namesList]);
+  }, [q, items, namesList, jumpKey]);
   const total = results.length;
-  useEffect(() => setSel(0), [q, items]); // (a list read again moves the rows: the selection starts over)
+  useEffect(() => setSel(0), [q, items, jumpKey]); // (a list read again, or a request that comes or goes, moves the rows: the selection starts over)
   useEffect(() => {
     list.current?.querySelector('.pal-row.sel')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
@@ -153,11 +169,10 @@ export function Palette(): VNode {
       );
     }
     const Ico = SECTION_ICON[a.section] ?? IconCommandKey;
+    const mark = a.mark;
     rows.push(
       <button key={a.id} class={`pal-row ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => run(i)}>
-        <span class="pal-ico">
-          <Ico size={13} />
-        </span>
+        <span class="pal-ico">{mark ? <AgentMark state={mark} /> : <Ico size={13} />}</span>
         <span class="pal-title">{highlight(a.title, q)}</span>
         {q.trim() && <span class="pal-sec">{a.section}</span>}
         {a.keys && <kbd>{a.keys}</kbd>}
@@ -166,12 +181,12 @@ export function Palette(): VNode {
   });
   return (
     <Modal onClose={close}>
-      <div class="palette">
+      <div class="palette cmdbar">
         <div class="pal-input">
           <IconSearch size={17} />
           <input
             ref={input}
-            placeholder="Type a command…"
+            placeholder="Search or jump…"
             value={q}
             onInput={(e) => setQ((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => {
@@ -576,6 +591,24 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
   };
   useEffect(refresh, []);
   const set = (p: object) => void patchConfig(p).catch((e) => toast({ kind: 'error', text: e instanceof Error ? e.message : String(e) }));
+  // (1.9.0) the search: a query shows every section's settings that match it (their label and hint), nothing else
+  const [q, setQ] = useState('');
+  const query = q.trim().toLowerCase();
+  const searching = query.length > 0;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = bodyRef.current;
+    if (!root) return;
+    let shown = 0;
+    root.querySelectorAll<HTMLElement>('.field').forEach((f) => {
+      const hit = !query || (f.textContent ?? '').toLowerCase().includes(query);
+      f.hidden = !hit;
+      if (hit) shown++;
+    });
+    root.querySelectorAll<HTMLElement>('.set-sec').forEach((sec) => (sec.hidden = !!query && !sec.querySelector('.field:not([hidden])')));
+    const none = root.querySelector<HTMLElement>('.settings-none');
+    if (none) none.hidden = !(query && shown === 0);
+  });
   /** The daily budget field: what was typed, kept to 0..100000 (anything else keeps the setting); the field shows what was kept, also when the config does not change and nothing re-renders. */
   const commitBudget = (el: HTMLInputElement) => {
     const kept = cfg.value?.claude?.dailyBudgetUsd ?? 0;
@@ -630,6 +663,10 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
     <Modal title="Settings" onClose={() => (overlay.value = null)} xwide center>
       <div class="settings">
         <nav class="settings-nav">
+          <label class="settings-search">
+            <IconSearch size={13} />
+            <input type="search" placeholder="Search settings" aria-label="Search settings" spellcheck={false} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          </label>
           {nav.map((n) => (
             <button key={n.id} class={section === n.id ? 'on' : ''} data-tour={n.id === 'privacy' ? 'settings-privacy' : undefined} onClick={() => setSection(n.id)}>
               {n.icon}
@@ -641,9 +678,12 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
             Jaffer {appVersion.value}
           </div>
         </nav>
-        <div class="settings-body">
-          {section === 'appearance' && (
-            <>
+        <div class="settings-body" ref={bodyRef} data-searching={searching ? '' : undefined}>
+          <p class="settings-none" hidden>
+            No setting matches your search.
+          </p>
+          {(searching || section === 'appearance') && (
+            <div class="set-sec" data-sec="appearance">
               <h4>Appearance</h4>
               <p class="lede">Themes restyle the whole app, not just the terminal.</p>
               <div class="themes">
@@ -770,7 +810,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                     if (lines.join('\n') !== (cfg.value?.appearance.folderThemes ?? []).join('\n')) set({ appearance: { folderThemes: lines } });
                   }} />
               </Field>
-              <Field label="Companion size" info="companion" id="ap-pet-size" hint="Makes the mole or the scene bigger or smaller in the corner.">
+              <Field label="Companion size" info="companion" id="ap-pet-size" hint="Makes the companion bigger or smaller in the corner.">
                 <select id="ap-pet-size" value={PET_SIZES.find((s) => petScale(c.appearance.petSize) === s.scale)?.id ?? 'normal'} onChange={(e) => set({ appearance: { petSize: (e.target as HTMLSelectElement).value } })}>
                   {PET_SIZES.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -785,7 +825,7 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                   <option value="left">Bottom left</option>
                 </select>
               </Field>
-              <Field label="Seasonal touches" hint="a small hat or heart on the mole, and a few drifting dots in the scenes, around Halloween, the winter holidays and Valentine's Day">
+              <Field label="Seasonal touches" hint="a few drifting dots in the scenes, around Halloween, the winter holidays and Valentine's Day">
                 <Switch checked={c.appearance.seasonal !== false} onChange={(v) => set({ appearance: { seasonal: v } })} />
               </Field>
               <Field label="GPU rendering" hint="turn off if text looks wrong (applies the next time you open Jaffer)">
@@ -831,11 +871,11 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                   <option value="today">Today’s cost</option>
                 </select>
               </Field>
-            </>
+            </div>
           )}
 
-          {section === 'terminal' && (
-            <>
+          {(searching || section === 'terminal') && (
+            <div class="set-sec" data-sec="terminal">
               <h4>Terminal</h4>
               <p class="lede">What the terminal adds around your commands. Nothing of a command or its output is kept.</p>
               <Field label="Command blocks" hint="a mark beside every command (green when it worked, red when it failed; hover for its times, click to select its output, right-click to copy or save it), ⌘↑ / ⌘↓ between prompts, and the command pinned on top while you read its output">
@@ -864,14 +904,14 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
               <Field label="Links to local servers" hint="when a running command prints localhost:5173, a chip in the title bar opens it in your browser">
                 <Switch checked={c.terminal?.portLinks !== false} onChange={(v) => set({ terminal: { portLinks: v } })} />
               </Field>
-            </>
+            </div>
           )}
 
-          {section === 'integrations' && (
-            <>
+          {(searching || section === 'integrations') && (
+            <div class="set-sec" data-sec="integrations">
               <h4>Claude Code</h4>
               <p class="lede">Jaffer follows the Claude Code you run in its terminal, through hooks: the companion and the notification show what Claude is doing. Install and sign-in help is right here too; Claude is optional.</p>
-              <SignInStep onDone={refresh} />
+              {!searching && <SignInStep onDone={refresh} />}
               <Field buttons label="Claude Code" hint={claude ? (claude.claudeInstalled ? (claude.hooks ? 'hooks on' : 'hooks off') : 'not found on PATH') : '…'}>
                 <span class="row">
                   <button class={claude?.hooks ? 'btn' : 'btn primary'} disabled={busy === 'cc' || !claude?.claudeInstalled} onClick={() => void run('cc', () => call('setup.claude.install', {}), 'Claude Code is connected: Jaffer’s hooks are installed.')}>
@@ -920,19 +960,19 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                 <Switch checked={c.claude?.turnSummary !== false} onChange={(v) => set({ claude: { turnSummary: v } })} />
               </Field>
               <p class="lede">Answering permission prompts from the notification is in Privacy and permissions.</p>
-              <HookHealth />
-            </>
+              {!searching && <HookHealth />}
+            </div>
           )}
 
-          {section === 'privacy' && (
-            <>
+          {(searching || section === 'privacy') && (
+            <div class="set-sec" data-sec="privacy">
               <h4>Privacy and permissions</h4>
               <p class="lede">What Jaffer may read, send or do. Each switch takes effect at once.</p>
               <PrivacySwitches c={c} set={set} />
-            </>
+            </div>
           )}
 
-          {section === 'help' && (
+          {!searching && section === 'help' && (
             <>
               <h4>Help</h4>
               <p class="lede">New to Claude Code? A short tour of the window, the words in plain language, and a tip the first time something new comes up.</p>
@@ -956,8 +996,8 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
               </Field>
             </>
           )}
-          {section === 'reset' && <ResetSection />}
-          {section === 'updates' && <UpdatesSection auto={c.updates?.auto !== false} onAuto={(v) => set({ updates: { auto: v } })} />}
+          {!searching && section === 'reset' && <ResetSection />}
+          {!searching && section === 'updates' && <UpdatesSection auto={c.updates?.auto !== false} onAuto={(v) => set({ updates: { auto: v } })} />}
         </div>
       </div>
     </Modal>
@@ -1206,7 +1246,7 @@ export function Onboarding(): VNode {
         return;
       }
       await patchConfig({ onboarded: true, updates: { seenVersion: appVersion.value } }); // (a first start has no news)
-      if (claude) await call('setup.claude.install', {}).catch((e) => toast({ kind: 'error', text: e.message })); // the hooks, so the mole and the notification can follow Claude
+      if (claude) await call('setup.claude.install', {}).catch((e) => toast({ kind: 'error', text: e.message })); // the hooks, so the companion and the notification can follow Claude
       overlay.value = null;
       if (start) void startClaudeWhenReady(); // after the hooks are in, so this very session is seen
       offerTour();
@@ -1274,7 +1314,7 @@ export function Onboarding(): VNode {
                 <Switch checked={claude} onChange={setClaude} />
                 <span class="t">
                   <b>Let Jaffer follow Claude Code</b>
-                  <small>Adds hooks to Claude Code. They tell Jaffer what it does in this terminal (your prompts, its tool calls and replies) so the mole can react and you get a notification when Claude needs you; they only listen to a Claude Code running in Jaffer's own terminal. More options are in Settings → Claude Code.</small>
+                  <small>Adds hooks to Claude Code. They tell Jaffer what it does in this terminal (your prompts, its tool calls and replies) so the companion can react and you get a notification when Claude needs you; they only listen to a Claude Code running in Jaffer's own terminal. More options are in Settings → Claude Code.</small>
                 </span>
               </label>
               <label>

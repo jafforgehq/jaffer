@@ -3,7 +3,7 @@ import type { Effort } from './pet-effort';
 import type { ToolCategory } from './tool-category';
 
 /**
- * Where everything sits in the scenes that can replace the mole (Matrix, Agent network, Warp, Radar, Reactor core). One frame for all of
+ * Where everything sits in the scenes (Core, Matrix, Agent network, Warp, Radar). One frame for all of
  * them, 240 × 80, so they share a corner. Pure numbers, so the layout is tested: everything inside the frame, always the same.
  */
 export const SCENE_W = 240;

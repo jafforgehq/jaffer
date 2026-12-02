@@ -42,6 +42,30 @@ describe('the HUD look is one more theme (1.8.0)', () => {
   });
 });
 
+describe('the glass themes (1.9.0): Aurora, Glass and Ember', () => {
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+
+  it('are three dark themes with their names, ids and accents, after the others', () => {
+    expect(THEMES.slice(-3).map((t) => [t.id, t.name, t.dark])).toEqual([['aurora', 'Aurora', true], ['glass', 'Glass', true], ['ember', 'Ember', true]]);
+    expect(THEMES).toHaveLength(15);
+    expect(new Set(THEMES.map((t) => t.id)).size).toBe(15);
+  });
+
+  it('are readable: text 7:1 against the background, the accent and every ANSI colour 4.5:1, and the accent is a colour the terminal does not use as its background', () => {
+    for (const t of THEMES.slice(-3)) {
+      const bg = t.term.background;
+      expect(ratio(t.term.foreground, bg), `${t.id} text`).toBeGreaterThanOrEqual(7);
+      expect(ratio(t.accent, bg), `${t.id} accent`).toBeGreaterThanOrEqual(4.5);
+      for (const k of ['red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan'] as const) expect(ratio(t.term[k] as string, bg), `${t.id} ${k}`).toBeGreaterThanOrEqual(4.5);
+      expect(t.accent.toLowerCase()).not.toBe(bg.toLowerCase());
+    }
+  });
+});
+
 describe('windowOpacity: the slider counts only while the window blurs what is behind it', () => {
   it('blur off (or anything but true) means opaque, blur on the slider', () => {
     expect(windowOpacity({ opacity: 0.8, blur: true })).toBe(0.8);

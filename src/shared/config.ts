@@ -21,11 +21,11 @@ export interface JafferConfig {
     optionAsMeta: boolean;
     /** webgl is fastest; dom is the safe fallback for unusual GPU setups. */
     renderer: 'webgl' | 'dom';
-    /** Decorative motion (the mole, the spinning ring). Off here, or macOS Reduce motion, and everything stands still. */
+    /** Decorative motion (the companion, the spinning ring). Off here, or macOS Reduce motion, and everything stands still. */
     animations: boolean;
     /** A little animation in a corner of the terminal that shows when something runs (Settings → Appearance → Companion). */
     pet: boolean;
-    /** Which one: the mole, or one of the scenes. Anything unknown is the mole. */
+    /** Which scene: the Core by default. Anything unknown (the mole that older versions had too) is the Core. */
     companion: Companion;
     /** How big the companion is drawn: small, normal, large or huge. Anything unknown is normal. */
     petSize: string;
@@ -158,7 +158,7 @@ export const DEFAULT_CONFIG: JafferConfig = {
     theme: 'jaffer-dark',
     autoTheme: 'off',
     lightTheme: 'jaffer-light',
-    fontFamily: 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace',
+    fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace', // (1.9.0) JetBrains Mono comes with the app
     fontSize: 13,
     lineHeight: 1.15,
     opacity: 0.96,
@@ -251,12 +251,16 @@ function conform(value: unknown, ref: unknown): unknown {
   return typeof value === typeof ref ? value : ref;
 }
 
+/** The font list of 1.8.0 and before: a config that still holds exactly this one never chose a font, so it gets the new default (1.9.0 bundles JetBrains Mono). */
+const OLD_FONT_DEFAULT = 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace';
+
 export class ConfigStore {
   readonly onChange = new Emitter<JafferConfig>();
   private cfg: JafferConfig;
 
   constructor(private paths: JafferPaths) {
     this.cfg = conform(merge(structuredClone(DEFAULT_CONFIG), readJson<unknown>(paths.config, {})), DEFAULT_CONFIG) as JafferConfig;
+    if (this.cfg.appearance.fontFamily === OLD_FONT_DEFAULT) this.cfg.appearance.fontFamily = DEFAULT_CONFIG.appearance.fontFamily;
   }
 
   get(): JafferConfig {

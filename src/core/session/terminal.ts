@@ -93,7 +93,7 @@ export class PtySession {
     return this.term.rows;
   }
 
-  /** When the running command started (ms since epoch), for how long the mole has been digging. */
+  /** When the running command started (ms since epoch), for how long the companion has been working. */
   get runningSince(): number | null {
     return this.running?.startedAt ?? null;
   }

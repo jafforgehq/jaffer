@@ -1,4 +1,4 @@
-/** How long something has been working before its mole works harder: half a minute, two minutes, five minutes. */
+/** How long something has been working before its companion works harder: half a minute, two minutes, five minutes. */
 export const EFFORT_STEPS_MS = [30_000, 120_000, 300_000] as const;
 
 export type Effort = 0 | 1 | 2 | 3;
