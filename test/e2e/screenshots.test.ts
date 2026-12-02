@@ -15,7 +15,7 @@ import { findClaude } from '../../src/core/integrations/claude';
  * Generates the README screenshots: `npm run screenshots` (writes docs/screenshots/*.png).
  *
  * What is real: the renderer, the session daemon, a zsh PTY with Jaffer's shell integration, a git repository and the
- * mole. What is scripted: the Claude Code hook events the mole follows (what
+ * companion. What is scripted: the Claude Code hook events the companion follows (what
  * `jaffer hook` would deliver from a real session, injected through the daemon so the run is deterministic and needs
  * no sign-in), and the demo project's test script, which prints output in the style of a JS test runner. Nothing here
  * is a mock-up image.
@@ -319,7 +319,7 @@ describe.skipIf(!OUT)('README screenshots', () => {
     await clearToasts();
   }, 120_000);
 
-  it('the mole follows the Claude in the terminal: at work, waiting for you, then done', async () => {
+  it('the companion follows the Claude in the terminal: at work, waiting for you, then done', async () => {
     const session = path.join(repo, 'src/auth/session.ts');
     // where Claude Code would write the conversation: the answer's token counts are read from it (nothing else)
     // (1.4.1: inside <CLAUDE_CONFIG_DIR>/projects, the only place the cost readers read)
@@ -331,26 +331,26 @@ describe.skipIf(!OUT)('README screenshots', () => {
     await hook('SessionStart', { model: 'claude-opus-5-5' });
     await hook('UserPromptSubmit', { prompt: 'why is the auth test failing?' });
     await hook('PreToolUse', { tool_name: 'Read', tool_input: { file_path: session }, tool_use_id: 'd1' });
-    await page.waitForSelector('.pet[data-mood="dig"]');
+    await page.waitForSelector('.pet-corner .scene[data-mood="dig"]');
     await sleep(700); // let the motion be mid-way, not at its first frame
     await clearToasts();
     await shot('03a-digging');
-    // three background agents: a helper mole for each, digging a beat apart
+    // three background agents: a satellite for each
     for (const id of ['demo-sub-1', 'demo-sub-2', 'demo-sub-3']) await hook('SubagentStart', { agent_id: id, agent_type: id === 'demo-sub-1' ? 'Explore' : 'general-purpose' });
-    await until(async () => (await page.locator('.pet-helper').count()) === 3, 8_000, 'three helper moles');
-    // the longer they work the harder they dig: age the turn and the agents the way the daemon's clock would
+    await until(async () => (await page.locator('.pet-corner .scene[data-agents="3"]').count()) === 1, 8_000, 'three satellites');
+    // the longer they work the harder the Core works: age the turn and the agents the way the daemon's clock would
     const aged = (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions.map((s: any) => ({ ...s, since: Date.now() - 6 * 60_000, subagents: s.subagents.map((a: any, i: number) => ({ ...a, startedAt: Date.now() - [6 * 60_000, 150_000, 45_000][i]! })) }));
     await page.evaluate((sessions) => (window as any).__event('claude.state', { sessions }), aged);
     await sleep(1100);
     await shot('03b-crew');
     for (const id of ['demo-sub-1', 'demo-sub-2', 'demo-sub-3']) await hook('SubagentStop', { agent_id: id, agent_type: 'Explore' });
-    await until(async () => (await page.locator('.pet-helper').count()) === 0, 8_000, 'the helpers to leave');
+    await until(async () => (await page.locator('.pet-corner .scene[data-agents="0"]').count()) === 1, 8_000, 'the satellites to leave');
     await hook('PostToolUse', { tool_name: 'Read', tool_input: { file_path: session }, tool_use_id: 'd1', duration_ms: 42 });
     // it found the bug and proposes the fix: now it waits for the user
     const edit = { file_path: session, old_string: 'return session.expiresAt < now;', new_string: 'return session.expiresAt <= now;' };
     await hook('PreToolUse', { tool_name: 'Edit', tool_input: edit, tool_use_id: 'd2' });
     await hook('Notification', { message: 'Claude needs your permission to edit session.ts', notification_type: 'permission_prompt' });
-    await page.waitForSelector('.pet[data-mood="alert"]');
+    await page.waitForSelector('.pet-corner .scene[data-mood="alert"]');
     await sleep(500);
     await clearToasts();
     await shot('03-needs-you');
@@ -364,7 +364,7 @@ describe.skipIf(!OUT)('README screenshots', () => {
     // the answer, as Claude Code would have recorded it: (3000 × 4 + 4200 × 20 + 180000 × 0.2) / 1e6 ≈ $0.13 at Opus 5.5's list price
     fs.appendFileSync(transcript, `${JSON.stringify({ type: 'assistant', message: { id: 'demo-a1', model: 'claude-opus-5-5', role: 'assistant', content: [], usage: { input_tokens: 3000, output_tokens: 4200, cache_read_input_tokens: 180_000 } } })}\n`);
     await hook('Stop', { last_assistant_message: 'Fixed.' });
-    await page.waitForSelector('.pet[data-mood="cheer"]');
+    await page.waitForSelector('.pet-corner .scene[data-mood="cheer"]');
     await page.waitForSelector('[data-cost-chip]');
     await sleep(350);
     expect(fs.readFileSync(session, 'utf8')).toContain('expiresAt <= now');
@@ -385,22 +385,22 @@ describe.skipIf(!OUT)('README screenshots', () => {
           sessions: [{ id: 'demo-2', state: 'working', since: now - 6 * 60_000, subagents: [6 * 60_000, 150_000, 45_000].map((age, i) => ({ id: `c${i}`, type: i ? 'general-purpose' : 'Explore', status: 'running', startedAt: now - age })) }],
         });
       });
-    // every crop is the same size (a scene plus a margin): the corner's bottom right, which for the mole is the main one and two helpers
+    // every crop is the same size (a scene plus a margin): the corner's bottom right
     const crop = async (name: string) => {
       const b = (await page.locator('.pet-corner').boundingBox())!;
       const [w, h, pad] = [256, 96, 8];
       fs.mkdirSync(OUT!, { recursive: true });
       await page.screenshot({ path: path.join(OUT!, `${name}.png`), clip: { x: b.x + b.width + pad - w, y: b.y + b.height + pad - h, width: w, height: h } });
     };
-    for (const companion of ['mole', 'matrix', 'agents', 'warp', 'radar', 'core', 'cat', 'garden']) {
+    for (const companion of ['core', 'matrix', 'agents', 'warp', 'radar', 'cat', 'garden']) {
       await page.evaluate((c) => window.jaffer.call('config.patch', { appearance: { companion: c } }), companion);
       await page.waitForSelector(`.pet-corner[data-companion='${companion}']`);
       await busy();
-      await until(async () => (await page.locator(companion === 'mole' ? '.pet-helper' : '.scene[data-agents="3"]').count()) === (companion === 'mole' ? 3 : 1), 8_000, `${companion}: three agents`);
+      await until(async () => (await page.locator('.scene[data-agents="3"]').count()) === 1, 8_000, `${companion}: three agents`);
       await sleep(1500);
       await crop(`companion-${companion}`);
     }
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole' } }));
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core' } }));
     await end('demo-2');
     // the picker
     await page.keyboard.press('Meta+,');
@@ -609,7 +609,7 @@ describe.skipIf(!OUT)('README screenshots', () => {
     );
     await page.waitForSelector('.edit-chip');
     await page.waitForSelector('.running .spinner[data-progress]');
-    await page.waitForSelector('[data-cost-chip][data-live]');
+    await page.waitForSelector('[data-cost-chip]'); // (1.9.0: with the panel open it says today's figure, steady, not the answer's running one)
     await until(async () => (await page.locator('.git-stat').count()) > 0, 10_000, 'the git counts');
     await sleep(500);
     fs.mkdirSync(OUT!, { recursive: true });
@@ -727,6 +727,13 @@ describe.skipIf(!OUT)('README screenshots', () => {
     await clearToasts();
     await page.mouse.move(700, 4);
     await shot('22-split-terminals');
+    // 1.9.0: Search or jump (⌘P), the glass bar over the split window
+    await page.evaluate(() => (window as any).__menu('palette'));
+    await page.waitForSelector('.palette.cmdbar');
+    await sleep(300);
+    await shot('26-search-or-jump');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.palette', { state: 'detached' });
     await page.evaluate((cwd) => window.jaffer.call('claude.event', { session_id: 'demo-split', hook_event_name: 'SessionEnd', cwd, jaffer_pane: 'p4' }), repo);
     for (const id of ['p4', 'p3', 'p2']) await page.evaluate((p) => window.jaffer.call('pane.close', { pane: p }), id);
     await until(async () => (await panes()) === 1, 10_000, 'back to one terminal');

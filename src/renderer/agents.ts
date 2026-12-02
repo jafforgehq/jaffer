@@ -52,3 +52,27 @@ export function taskTitle(sessionId: string | undefined, items: { id: string; ti
   if (!sessionId) return '';
   return names.get(sessionId) || items?.find((c) => c.id === sessionId)?.title || '';
 }
+
+export interface JumpItem {
+  pane: string;
+  title: string;
+  /** The terminal's key in the grid: "⌘2". */
+  hint: string;
+  state: AgentRow['state'];
+}
+
+/**
+ * What the command bar adds to its list: the requests that wait (each one's terminal and the one redacted line, oldest first;
+ * a request from a session in no known terminal is left out, the request slot shows it) and, with two terminals or more, every
+ * terminal in grid order. A jump only focuses a terminal.
+ */
+export function jumpItems(rows: AgentRow[], name: (pane: string) => string, waiting: ApprovalView[], paneOf: (sessionId: string) => string | null): { needs: JumpItem[]; agents: JumpItem[] } {
+  const row = (pane: string) => rows.find((r) => r.pane === pane);
+  const needs: JumpItem[] = [];
+  for (const a of waiting) {
+    const r = row(paneOf(a.sessionId) ?? '');
+    if (r) needs.push({ pane: r.pane, title: `${name(r.pane)} wants to use ${a.tool}: ${a.detail}`, hint: `⌘${r.n}`, state: 'needs-you' });
+  }
+  const agents: JumpItem[] = rows.length >= 2 ? rows.map((r) => ({ pane: r.pane, title: name(r.pane), hint: `⌘${r.n}`, state: r.state })) : [];
+  return { needs, agents };
+}

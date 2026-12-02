@@ -3,7 +3,7 @@ export type CrewMood = 'dig' | 'cheer';
 /** At most this many helper moles beside the main one: a corner of the terminal is only so wide. */
 export const MAX_CREW = 3;
 
-/** One helper mole per running background agent (Claude's subagents). */
+/** One satellite per running background agent (Claude's subagents). */
 export function crewSize(running: number): number {
   return Number.isFinite(running) ? Math.max(0, Math.min(MAX_CREW, Math.floor(running))) : 0;
 }

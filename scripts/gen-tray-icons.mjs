@@ -11,35 +11,30 @@ const out = path.join(root, 'src', 'generated', 'tray-icons.ts');
 // ---------------------------------------------------------------- the glyphs, on an 18 × 18 grid
 
 const disc = (cx, cy, r) => (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
-const rect = (x0, y0, x1, y1) => (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1;
-const HEAD_R = 4.6;
+const ang = (x, y) => (Math.atan2(y - 9, x - 9) * 180) / Math.PI;
+/** Whether `a` degrees lies within `half` of `centre` (all angles in degrees, any turn). */
+const near = (a, centre, half) => Math.abs(((a - centre + 540) % 360) - 180) <= half;
 
-/** The mole: its head (eyes and nose cut out; closed eyes are two slits) and its two front paws over a mound of earth (a gap between), and what flies around it. */
-function mole({ headY, eyesOpen, specks = [], dot = false }) {
-  const head = disc(9, headY, HEAD_R);
-  const nearHead = disc(9, headY, HEAD_R + 1.1);
-  const eyes = eyesOpen ? [disc(7.3, headY - 0.9, 0.75), disc(10.7, headY - 0.9, 0.75)] : [rect(6.3, headY - 1.1, 8.3, headY - 0.4), rect(9.7, headY - 1.1, 11.7, headY - 0.4)];
-  const holes = [...eyes, disc(9, headY + 1.8, 0.95)];
-  const paws = [disc(4.4, headY + 4.4, 1.6), disc(13.6, headY + 4.4, 1.6)];
-  const nearPaws = [disc(4.4, headY + 4.4, 2.5), disc(13.6, headY + 4.4, 2.5)];
-  const mound = (x, y) => ((x - 9) / 9.5) ** 2 + ((y - 19.5) / 4.5) ** 2 <= 1;
-  const bits = specks.map(([cx, cy, r]) => disc(cx, cy, r));
-  const alert = disc(15, 3, 2.6);
+/** The Core (1.9.0): an outer ring (with a gap that turns while Claude works), a thin inner ring and a centre; a needs-you frame has a badge dot at the top right. */
+function core({ gap = null, centre = 2, dot = false }) {
+  const badge = disc(15, 3, 2.6);
+  const clearBadge = disc(15, 3, 3.9);
   return (x, y) => {
-    if (dot && alert(x, y)) return true;
-    if (head(x, y)) return !holes.some((h) => h(x, y));
-    if (nearHead(x, y)) return false;
-    if (paws.some((p) => p(x, y))) return true;
-    if (nearPaws.some((p) => p(x, y))) return false;
-    return mound(x, y) || bits.some((b) => b(x, y));
+    if (dot && badge(x, y)) return true;
+    if (dot && clearBadge(x, y)) return false;
+    const r = Math.hypot(x - 9, y - 9);
+    if (r <= centre) return true;
+    if (r >= 4.4 && r <= 5.3) return true; // the inner ring
+    if (r >= 7.1 && r <= 8.6) return gap === null || !near(ang(x, y), gap, 38);
+    return false;
   };
 }
 
 export const GLYPHS = {
-  idle: mole({ headY: 10.5, eyesOpen: false }),
-  'work-a': mole({ headY: 9, eyesOpen: true, specks: [[3.2, 10.5, 1], [14.8, 9.5, 1]] }),
-  'work-b': mole({ headY: 10, eyesOpen: true, specks: [[2.4, 6.5, 1], [15.6, 5.8, 1], [13.6, 3.2, 0.8]] }),
-  alert: mole({ headY: 9.5, eyesOpen: true, dot: true }),
+  idle: core({ gap: 90, centre: 1.8 }),
+  'work-a': core({ gap: 0, centre: 2.5 }),
+  'work-b': core({ gap: 180, centre: 2.5 }),
+  alert: core({ centre: 2.8, dot: true }),
 };
 
 /** RGBA pixels of a glyph at `size` px (4 × 4 samples a pixel for smooth edges). */

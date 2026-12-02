@@ -1,13 +1,13 @@
 import type { VNode } from 'preact';
 import { agentRows, statusLine } from '../agents';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { answerApproval, approvals, cfg, claudeToday, currentClaude, daemonUp, dismissToast, info, panelOpen, port, safeCommand, systemStats, tick, tildePath, timesAnswered, toasts, togglePanel, turnHistory, activePane, claudeFor, focusPane, paneName, panes } from '../state';
+import { answerApproval, approvals, openOverlay, cfg, claudeToday, currentClaude, daemonUp, dismissToast, info, panelOpen, port, safeCommand, systemStats, tick, tildePath, timesAnswered, toasts, togglePanel, turnHistory, activePane, claudeFor, focusPane, paneName, panes } from '../state';
 import { processBadge } from '../../shared/process-badge';
 import { formatTokens, formatUsd } from '../../shared/claude-cost';
 import type { ClaudeSession } from '../../core/claude/watcher';
 import type { ApprovalView } from '../../core/claude/approvals';
 import { baseName, budgetLevel, COST_ESTIMATE, costFigure, fmtDuration, gitText, ordinal, progressFraction, sessionClockText, sparkPath } from '../claude-ui';
-import { IconBranch, IconInfo, IconPencil, IconSidebar, IconX } from './icons';
+import { IconBranch, IconInfo, IconPencil, IconSearch, IconSidebar, IconX } from './icons';
 import { InfoButton } from './InfoButton';
 
 function shortPath(p: string): string {
@@ -81,7 +81,8 @@ function CostChip({ s, asToday }: { s: ClaudeSession | null; asToday: boolean })
   const budget = c?.dailyBudgetUsd ?? 0;
   const level = budgetLevel(today?.usd ?? 0, budget);
   // with the panel open the cards say what each answer cost, and the title bar says today
-  const text = asToday && today && today.usd > 0 ? `Today ≈ ${formatUsd(today.usd)}${budget > 0 ? ` of ${formatUsd(budget)}` : ''}` : figure?.text;
+  const showsToday = asToday && !!today && today.usd > 0;
+  const text = showsToday ? `Today ≈ ${formatUsd(today.usd)}${budget > 0 ? ` of ${formatUsd(budget)}` : ''}` : figure?.text;
   if (!text) return null;
   const lines = [
     live && `This answer so far ${live.usd !== undefined ? `≈ ${formatUsd(live.usd)}` : '(no price known for this model)'}: ${formatTokens(live.input)} in, ${formatTokens(live.output)} out`,
@@ -93,7 +94,7 @@ function CostChip({ s, asToday }: { s: ClaudeSession | null; asToday: boolean })
   const hist = turnHistory.value;
   return (
     <span class="cost-wrap">
-      <span class={`cost-chip${level === 'warn' || level === 'danger' ? ` ${level}` : ''}`} key={live ? 'live' : cost?.at} data-cost-chip data-live={live ? '' : undefined}>
+      <span class={`cost-chip${level === 'warn' || level === 'danger' ? ` ${level}` : ''}`} key={showsToday ? 'today' : live ? 'live' : cost?.at} data-cost-chip data-today={showsToday ? '' : undefined} data-live={live && !showsToday ? '' : undefined}>
         {text}
       </span>
       <div class="cost-pop" role="tooltip">
@@ -251,7 +252,13 @@ export function TitleBar(): VNode {
   const ap = approvals.value[0];
   return (
     <div class="titlebar">
-      <div class="tb-left" />
+      <div class="tb-left">
+        <button class="tb-search" aria-label="Search or jump (⌘P)" title="Search commands, terminals and past conversations (⌘P)" onClick={() => openOverlay('palette')}>
+          <IconSearch size={13} />
+          <span class="tb-search-text">Search or jump</span>
+          <kbd>⌘P</kbd>
+        </button>
+      </div>
       <div class="tb-center">
         {panes.value.length > 1 && <StatusLight />}
         <span class="session-pill" data-tour="titlebar">

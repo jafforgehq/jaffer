@@ -1,3 +1,6 @@
+/* (1.9.0) JetBrains Mono, SIL Open Font License 1.1, bundled with the app (@fontsource/jetbrains-mono) */
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
 /* Jaffer UI
  *
  * Layers: --chrome is the canvas (rail, toolbar, gutters). --surface is what sits on it (terminal, inspector).
@@ -5,6 +8,7 @@
  * so a theme change repaints the whole app, not just the terminal.
  */
 :root {
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2); /* the one curve the springs share (1.9.0) */
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, 'JetBrains Mono', Consolas, monospace;
   --r-xs: 5px;
@@ -259,7 +263,7 @@ body.mac .titlebar { padding-left: 88px; } /* room for the traffic lights: the w
 .sp-handle:hover::after, .sp-handle[data-drag]::after, .sp-handle:focus-visible::after { background: var(--accent-line); }
 .sp-handle:focus-visible { outline: none; }
 /* 1.5.0: the Terminals section (between the Now card and the past conversations) */
-.tm-card { flex: 0 1 auto; min-height: 30px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; max-height: 62%; padding: 0 8px 6px; font-size: 12px; color: var(--muted); }
+.tm-card { flex: 0 1 auto; min-height: 76px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; max-height: 62%; padding: 0 8px 6px; font-size: 12px; color: var(--muted); }
 .tm-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 4px; color: var(--text); font-weight: 550; font-size: 12px; }
 .tm-count { color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 .tm-head-acts { display: flex; align-items: center; gap: 4px; }
@@ -268,16 +272,12 @@ body.mac .titlebar { padding-left: 88px; } /* room for the traffic lights: the w
 .tm-ask { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--raised); color: var(--text); }
 .tm-ask-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .tm-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.tm-row { position: relative; display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid transparent; }
+.tm-row { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 4px 6px; border-radius: var(--r-sm); border: 1px solid transparent; }
 .tm-row:hover { background: var(--hover); }
 .tm-row[data-focused] { background: var(--accent-soft); border-color: var(--accent-line); }
 .tm-row[data-dragging] { opacity: 0.5; }
 .tm-row[data-drop='before'] { box-shadow: 0 -2px 0 var(--accent); }
 .tm-row[data-drop='after'] { box-shadow: 0 2px 0 var(--accent); }
-.tm-dot { grid-row: 1 / span 2; width: 8px; height: 8px; border-radius: 50%; background: transparent; border: 1px solid var(--faint); box-sizing: border-box; }
-.tm-row:not([data-state='none']) .tm-dot { border-color: transparent; background: var(--ok); } /* (the chip's dot colours: waiting is green, working the accent) */
-.tm-row[data-state='working'] .tm-dot { background: var(--accent); }
-.tm-row[data-state='needs-you'] .tm-dot { background: var(--warn); }
 .tm-name { min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .tm-meta { min-width: 0; grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; }
 .tm-rename { min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent-line); border-radius: var(--r-xs); background: var(--hover); color: var(--text); font-size: 12px; box-shadow: none; }
@@ -583,7 +583,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 
 /* ============================================================== toasts */
 .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 50; width: max-content; max-width: min(460px, 90vw); pointer-events: none; }
-.toast { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: 12px; background: var(--raised-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 12.5px; animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); overflow: hidden; }
+.toast { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: 12px; background: var(--raised-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 12.5px; animation: rise 0.22s var(--ease-spring); overflow: hidden; }
 .toast-ico { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--hover); color: var(--muted); }
 .toast.error { border-color: color-mix(in srgb, var(--danger) 45%, var(--line-strong)); } .toast.error .toast-ico { background: var(--danger-soft); color: var(--danger); }
 .toast-text { flex: 1; min-width: 0; user-select: text; -webkit-user-select: text; }
@@ -735,84 +735,16 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 
-/* The pet: a mole in a corner of the terminal card. Every pose is a [data-mood] state (so it is right with Animations off too); the motion is only
+/* The companion: a scene in a corner of the terminal card. Every pose is a [data-mood] state (so it is right with Animations off too); the motion is only
    added under :root:not([data-motion='off']), and macOS Reduce motion stops it through the global rule below. */
 .pet-corner { position: absolute; right: 22px; bottom: 10px; z-index: 3; pointer-events: none; opacity: 0.94; display: flex; flex-direction: row-reverse; align-items: flex-end; scale: var(--pet-scale, 1); transform-origin: right bottom; } /* Companion size: drawn bigger or smaller from the bottom right corner, no reflow; Pet.tsx sets --pet-scale (the chosen factor, kept to half of the terminal's width and height) */
-/* helpers: one smaller mole per running background agent, standing to the left of the main one */
-.pet-helper { width: 78px; height: 47px; margin-left: -6px; } /* a corner of the terminal; clicks and selection go straight through */
-.pet { width: 112px; height: 67px; overflow: visible; --fur: color-mix(in srgb, var(--text) 44%, var(--bg-solid)); --soil: color-mix(in srgb, var(--accent) 26%, color-mix(in srgb, var(--text) 24%, var(--bg-solid))); --fur-deep: color-mix(in srgb, var(--fur) 62%, #000); --pet-y: 8px; }
-.pet-hole { fill: color-mix(in srgb, var(--chrome-solid) 60%, #000); }
-.pet-mound { fill: var(--soil); }
-.pet-pebble { fill: color-mix(in srgb, var(--text) 30%, var(--bg-solid)); } /* opaque mixes only: --muted and --faint are translucent, and the mole would show through the mound */
-.pet-fur { fill: var(--fur); }
-.pet-ear { fill: var(--fur-deep); }
-.pet-snout { fill: color-mix(in srgb, var(--accent) 34%, var(--fur)); }
-.pet-nose { fill: var(--accent); }
-.pet-eye { fill: var(--surface); stroke: var(--fur-deep); stroke-width: 0.6; }
-.pet-lids { fill: none; stroke: var(--fur-deep); stroke-width: 1.5; stroke-linecap: round; opacity: 0; }
-.pet-paw { fill: color-mix(in srgb, var(--accent) 28%, var(--fur)); }
-.pet-claws { fill: none; stroke: var(--surface); stroke-width: 1.4; stroke-linecap: round; opacity: 0.85; }
-.pet-body { transform: translateY(var(--pet-y)); }
-.pet { --t: 0.5s; } /* the tempo of the digging: faster the longer it works */
-.pet[data-effort='1'] { --t: 0.4s; }
-.pet[data-effort='2'] { --t: 0.3s; }
-.pet[data-effort='3'] { --t: 0.22s; }
-.pet-arm { transform-box: fill-box; transform-origin: 50% 0; }
-.pet-dirt, .pet-zs, .pet-bang, .pet-sparks, .pet-hat, .pet-sweat, .pet-pile { opacity: 0; }
-.pet-hat { fill: var(--warn); transition: opacity 0.3s; }
-.pet-hat path:first-child { stroke: color-mix(in srgb, var(--warn) 60%, #000); stroke-width: 0.8; stroke-linejoin: round; }
-.pet-sweat { fill: color-mix(in srgb, #58b4ff 70%, var(--surface)); transform-box: fill-box; }
-.pet-pile { fill: var(--soil); transform-box: fill-box; transform-origin: 50% 100%; transform: scale(0); transition: transform 0.6s ease-out, opacity 0.3s; }
-.pet-more { display: none; }
-.pet-dirt circle { fill: var(--soil); }
-.pet-zs text { fill: var(--faint); font: 700 9px var(--font-ui, sans-serif); }
-.pet-bang circle { fill: var(--warn); }
-.pet-bang text { fill: var(--surface); font: 800 13px var(--font-ui, sans-serif); }
-.pet-sparks path { fill: var(--accent); }
 /* poses */
-.pet[data-mood='sleep'] { --pet-y: 17px; }
-.pet[data-mood='sleep'] .pet-lids { opacity: 1; }
-.pet[data-mood='sleep'] .pet-eyes { opacity: 0; }
-.pet[data-mood='sleep'] .pet-zs { opacity: 1; }
-.pet[data-mood='rest'] { --pet-y: 8px; }
-.pet[data-mood='dig'] { --pet-y: 3px; }
-.pet[data-mood='dig'] .pet-arm-l { transform: rotate(-16deg); }
-.pet[data-mood='dig'] .pet-arm-r { transform: rotate(16deg); }
-.pet[data-mood='dig'][data-effort='1'] .pet-pile, .pet[data-mood='dig'][data-effort='2'] .pet-pile, .pet[data-mood='dig'][data-effort='3'] .pet-pile { opacity: 1; }
-.pet[data-mood='dig'][data-effort='1'] .pet-pile { transform: scale(0.55); }
-.pet[data-mood='dig'][data-effort='2'] .pet-pile { transform: scale(0.85); }
-.pet[data-mood='dig'][data-effort='3'] .pet-pile { transform: scale(1.15); }
-.pet[data-mood='dig'][data-effort='2'] .pet-sweat, .pet[data-mood='dig'][data-effort='3'] .pet-sweat, .pet[data-mood='dig'][data-effort='3'] .pet-hat { opacity: 1; }
-.pet[data-mood='dig'][data-effort='2'] .pet-more, .pet[data-mood='dig'][data-effort='3'] .pet-more { display: inline; }
-.pet[data-mood='alert'] { --pet-y: -5px; }
-.pet[data-mood='alert'] .pet-bang { opacity: 1; }
-.pet[data-mood='alert'] .pet-eye { r: 2.6; }
-.pet[data-mood='cheer'] { --pet-y: -2px; }
-.pet[data-mood='cheer'] .pet-arm-l { transform: rotate(48deg); }
-.pet[data-mood='cheer'] .pet-arm-r { transform: rotate(-48deg); }
-.pet[data-mood='cheer'] .pet-sparks { opacity: 1; }
 /* what it works with (data-tool): a prop per kind of work; shell is the digging as it is. Shown by the attribute alone, so they also stand there with Animations off. */
-.pet-book, .pet-hammer, .pet-dish { opacity: 0; }
-.pet-cover { fill: color-mix(in srgb, var(--accent) 55%, var(--fur-deep)); }
-.pet-leaf { fill: color-mix(in srgb, var(--text) 82%, var(--bg-solid)); stroke: var(--fur-deep); stroke-width: 0.5; }
-.pet-page { fill: color-mix(in srgb, var(--text) 62%, var(--bg-solid)); stroke: var(--fur-deep); stroke-width: 0.4; transform-box: fill-box; transform-origin: 0 50%; }
-.pet-haft { fill: none; stroke: color-mix(in srgb, var(--warn) 35%, var(--soil)); stroke-width: 2.2; stroke-linecap: round; }
-.pet-head { fill: color-mix(in srgb, var(--text) 50%, var(--bg-solid)); stroke: var(--fur-deep); stroke-width: 0.5; }
-.pet-mast { fill: none; stroke: var(--fur-deep); stroke-width: 1.4; stroke-linecap: round; }
-.pet-bowl { fill: color-mix(in srgb, var(--info) 55%, var(--surface)); stroke: var(--fur-deep); stroke-width: 0.6; stroke-linejoin: round; }
-.pet-wave { fill: none; stroke: var(--info); stroke-width: 1.3; stroke-linecap: round; }
-.pet[data-tool='read'] .pet-book, .pet[data-tool='write'] .pet-hammer, .pet[data-tool='web'] .pet-dish { opacity: 1; }
-.pet[data-tool='agent'] .pet-hat { opacity: 1; }
-.pet[data-mood='dig'][data-tool='read'] .pet-arm-l { transform: rotate(-6deg); }
-.pet[data-mood='dig'][data-tool='read'] .pet-dirt { opacity: 0; }
 /* quiet for ten minutes (data-idle): dimmer, lower, eyes shut, Zzz */
-.pet[data-idle='doze'] { opacity: 0.5; --pet-y: 14px; }
-.pet[data-idle='doze'] .pet-lids, .pet[data-idle='doze'] .pet-zs { opacity: 1; }
-.pet[data-idle='doze'] .pet-eyes { opacity: 0; }
 .scene[data-idle='doze'] { opacity: 0.5; --m: 6; }
 /* "Fixed it!": sparks fly out of the companion's middle (drawn only with Animations on; Reduce motion hides it) */
 .pet-burst { position: absolute; right: 56px; top: 30px; width: 0; height: 0; pointer-events: none; }
-.pet-corner[data-companion]:not([data-companion='mole']) .pet-burst { right: 120px; top: 38px; }
+.pet-corner[data-companion] .pet-burst { right: 120px; top: 38px; }
 .pet-spark { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; }
 .pet-spark:nth-child(3n + 2) { background: var(--ok); }
 .pet-spark:nth-child(3n) { background: var(--warn); width: 5px; height: 5px; }
@@ -832,22 +764,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 @keyframes pet-pop { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.14) rotate(-6deg); } }
 @keyframes pet-hop { 0%, 100% { transform: translateY(var(--pet-y)); } 45% { transform: translateY(calc(var(--pet-y) - 9px)); } }
 @keyframes pet-twinkle { 0%, 100% { transform: scale(0.5); opacity: 0.3; } 50% { transform: scale(1.1); opacity: 1; } }
-:root:not([data-motion='off']) .pet[data-mood='dig'] .pet-body { animation: pet-bob var(--t) ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='dig'] .pet-arm-l { animation: pet-dig-l var(--t) ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='dig'] .pet-arm-r { animation: pet-dig-r var(--t) ease-in-out calc(var(--t) / 2) infinite; }
-:root:not([data-motion='off']) .pet[data-mood='dig'] .pet-dirt { opacity: 1; }
-:root:not([data-motion='off']) .pet[data-mood='dig'] .pet-dirt circle { animation: pet-fling calc(var(--t) * 1.8) ease-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='dig'][data-effort='2'] .pet-sweat, :root:not([data-motion='off']) .pet[data-mood='dig'][data-effort='3'] .pet-sweat { animation: pet-sweat 1.1s ease-in infinite; }
 @keyframes pet-sweat { 0% { transform: translateY(-2px) scale(0.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(9px) scale(1); opacity: 0; } }
-:root:not([data-motion='off']) .pet[data-mood='rest'] .pet-body, :root:not([data-motion='off']) .pet[data-mood='sleep'] .pet-body { animation: pet-breathe 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-:root:not([data-motion='off']) .pet[data-mood='rest'] .pet-eyes { animation: pet-idle-eyes 9s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; } /* (1.7.0: a blink, a glance left, a glance right) */
-:root:not([data-motion='off']) .pet[data-mood='sleep'] .pet-zs text { animation: pet-z 2.6s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='sleep'] .pet-zs text:nth-child(2) { animation-delay: 1.1s; }
-:root:not([data-motion='off']) .pet[data-mood='alert'] .pet-bang { animation: pet-pop 0.7s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-:root:not([data-motion='off']) .pet[data-mood='cheer'] .pet-body { animation: pet-hop 0.6s ease-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='cheer'] .pet-sparks path { animation: pet-twinkle 0.7s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
-:root:not([data-motion='off']) .pet[data-mood='cheer'] .pet-sparks path:nth-child(2) { animation-delay: 0.2s; }
-:root:not([data-motion='off']) .pet[data-mood='cheer'] .pet-sparks path:nth-child(3) { animation-delay: 0.4s; }
 
 
 /* the props move (Animations on; macOS Reduce motion ends them at the still prop) */
@@ -856,36 +773,16 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 @keyframes pet-tilt { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
 @keyframes pet-flinch { 0% { transform: none; } 25% { transform: translateY(-7px) scale(0.94, 1.08); } 60% { transform: translateY(1px) scale(1.06, 0.9); } 100% { transform: none; } }
 @keyframes pet-burst { 0% { transform: rotate(var(--a)) translateX(6px) scale(0.4); opacity: 0; } 15% { opacity: 1; } 100% { transform: rotate(var(--a)) translateX(var(--d)) scale(1); opacity: 0; } }
-:root:not([data-motion='off']) .pet[data-tool='read'] .pet-page { animation: pet-flip 1.1s ease-in-out infinite alternate; }
-:root:not([data-motion='off']) .pet[data-tool='web'] .pet-wave { animation: pet-wave 1s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-tool='web'] .pet-wave.two { animation-delay: 0.3s; }
-:root:not([data-motion='off']) .pet[data-tool='agent'] .pet-hat { animation: pet-tilt 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-:root:not([data-motion='off']) .pet[data-mood='dig'][data-tool='read'] .pet-arm-l, :root:not([data-motion='off']) .pet[data-mood='dig'][data-tool='read'] .pet-dirt circle { animation: none; }
-:root:not([data-motion='off']) .pet[data-idle='doze'] .pet-body { animation: pet-breathe 6.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-:root:not([data-motion='off']) .pet[data-idle='doze'] .pet-zs text { animation: pet-z 2.6s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-idle='doze'] .pet-zs text:nth-child(2) { animation-delay: 1.1s; }
-:root:not([data-motion='off']) .pet[data-flinch='1'], :root:not([data-motion='off']) .scene[data-flinch='1'] { animation: pet-flinch 0.4s ease-out; transform-box: fill-box; transform-origin: 50% 100%; }
 :root:not([data-motion='off']) .pet-spark { animation: pet-burst 1.2s ease-out both; }
 
 @keyframes pet-enter { from { transform: translateY(18px) scale(0.7); opacity: 0; } }
-:root:not([data-motion='off']) .pet-helper { animation: pet-enter 0.35s ease-out; }
 /* the helpers dig a beat apart, so the crew does not move as one */
-:root:not([data-motion='off']) .pet-helper[data-mood='dig'] .pet-body { animation-delay: calc(var(--i) * 0.13s); }
-:root:not([data-motion='off']) .pet-helper[data-mood='dig'] .pet-arm-l { animation-delay: calc(var(--i) * 0.13s); }
-:root:not([data-motion='off']) .pet-helper[data-mood='dig'] .pet-arm-r { animation-delay: calc(var(--i) * 0.13s + var(--t) / 2); }
 
-/* ---- companions: the scenes that can replace the mole (Matrix, Agent network, Warp, Radar, Reactor core).
+/* ---- companions: the scenes (Core, Matrix, Agent network, Warp, Radar).
    The base style of everything is a still pose per [data-mood]; motion is added only under :root:not([data-motion='off']),
    and macOS Reduce motion (the rule near the top of this file) ends every animation at once, back at the still pose. */
-.pet-corner[data-companion]:not([data-companion='mole']) { right: 16px; }
-/* Seasonal touches (Settings → Appearance → Seasonal touches): the mole's accessory and a few drifting dots in a scene, by [data-season]. */
-.pet[data-tool='agent'] .pet-season, .pet[data-mood='dig'][data-effort='3'] .pet-season, .pet[data-tool='agent'] .pet-cap, .pet[data-mood='dig'][data-effort='3'] .pet-cap { display: none; } /* (the hard hat takes the head) */
-.pet-season .ps-a { fill: var(--accent); }
-.pet-season .ps-line { fill: none; stroke: color-mix(in srgb, var(--accent) 55%, #000); stroke-width: 0.9; stroke-linecap: round; }
-.pet-season .ps-stem { fill: none; stroke: var(--ok); stroke-width: 1.8; stroke-linecap: round; }
-.pet-season[data-season='winter'] .ps-a { fill: var(--danger); }
-.pet-season[data-season='winter'] .ps-c { fill: #f4f1ea; } /* (snow-white in every theme: the text colour is dark in a light one) */
-.pet-season[data-season='valentine'] .ps-a { fill: color-mix(in srgb, var(--danger) 80%, var(--violet)); }
+.pet-corner[data-companion] { right: 16px; }
+/* Seasonal touches (Settings → Appearance → Seasonal touches): a few drifting dots in a scene, by [data-season]. */
 .sc-flake { fill: var(--accent); opacity: 0.55; transform-box: fill-box; }
 .scene[data-season='winter'] .sc-flake { fill: #f4f1ea; opacity: 0.7; }
 .scene[data-season='halloween'] .sc-flake:nth-child(2n) { fill: var(--violet); }
@@ -1118,7 +1015,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .comp-prev .scene { width: 100%; height: 100%; }
 .comp-prev .scene-bg { fill: transparent; stroke: none; }
 .comp-prev .scene-edge { display: none; }
-.comp-mole { display: flex; flex-direction: row-reverse; align-items: flex-end; transform: scale(0.82); transform-origin: center bottom; padding-bottom: 6px; }
 .comp-name { font-size: 12px; font-weight: 600; margin-top: 3px; }
 .comp-blurb { font-size: 10.5px; line-height: 1.35; color: var(--faint); }
 
@@ -1164,32 +1060,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 
 /* ---- 1.7.0: the companion's poses (thinking, a failed command, compacting, a long wait), the context pile, the night cap, idle life and the pop between moods.
    Every pose is a data attribute, so it is right with Animations off too; the motion is only under :root:not([data-motion='off']). ---- */
-.pet-think, .pet-box, .pet-ctxpile, .pet-cap { opacity: 0; }
-.pet-think { fill: color-mix(in srgb, var(--text) 86%, var(--bg-solid)); stroke: var(--fur-deep); stroke-width: 0.6; }
-.pet-think .td { fill: var(--fur-deep); stroke: none; }
-.pet-box rect:first-child { fill: color-mix(in srgb, var(--warn) 34%, var(--soil)); stroke: var(--fur-deep); stroke-width: 0.6; }
-.pet-box .tape { fill: color-mix(in srgb, var(--text) 52%, var(--bg-solid)); }
-.pet-box path { fill: color-mix(in srgb, var(--warn) 28%, var(--soil)); stroke: var(--fur-deep); stroke-width: 0.7; stroke-linejoin: round; }
-.pet-ctxpile { fill: var(--soil); transform-box: fill-box; transform-origin: 50% 100%; transform: scale(var(--ctx, 0)); transition: transform 0.8s ease-out, opacity 0.3s, fill 0.3s; }
-.pet[data-ctx] .pet-ctxpile { opacity: 1; }
-.pet[data-ctx='full'] .pet-ctxpile { fill: color-mix(in srgb, var(--warn) 45%, var(--soil)); }
-.pet[data-ctx='full'] .pet-sweat { opacity: 1; }
-.pet-cap { fill: color-mix(in srgb, var(--info) 55%, var(--surface)); }
-.pet-cap rect, .pet-cap circle { fill: #f4f1ea; }
-.pet[data-night] .pet-cap { opacity: 1; }
-.pet[data-fx='think'] { --pet-y: 6px; }
-.pet[data-fx='think'] .pet-think { opacity: 1; }
-.pet[data-fx='think'] .pet-arm-r { transform: rotate(75deg); }
-.pet[data-fx='wince'] { --pet-y: 7px; }
-.pet[data-fx='wince'] .pet-lids { opacity: 1; }
-.pet[data-fx='wince'] .pet-eyes { opacity: 0; }
-.pet[data-fx='wince'] .pet-sweat { opacity: 1; }
-.pet[data-fx='wince'] .pet-fur { fill: color-mix(in srgb, var(--danger) 16%, var(--fur)); }
-.pet[data-fx='compact'] { --pet-y: 4px; }
-.pet[data-fx='compact'] .pet-box { opacity: 1; }
-.pet[data-fx='impatient'] .pet-arm-r { transform: rotate(-70deg); }
-.pet[data-idle='drowsy'] .pet-lids { opacity: 0.7; }
-.pet[data-idle='drowsy'] .pet-eyes { opacity: 0.35; }
 @keyframes pet-idle-eyes {
   0%, 22%, 100% { transform: translate(0, 0) scaleY(1); }
   24% { transform: translate(0, 0) scaleY(0.1); }
@@ -1210,21 +1080,6 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 @keyframes pet-stretch-l { 0%, 58%, 100% { transform: rotate(0); } 68%, 84% { transform: rotate(82deg); } }
 @keyframes pet-stretch-r { 0%, 58%, 100% { transform: rotate(0); } 68%, 84% { transform: rotate(-82deg); } }
 @keyframes pet-dots { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
-:root:not([data-motion='off']) .pet[data-swapped] .pet-swap { animation: pet-swap 0.45s ease-out; }
-:root:not([data-motion='off']) .pet[data-mood='sleep']:not([data-idle]) .pet-swap { animation: pet-peek 26s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-swapped][data-mood='sleep']:not([data-idle]) .pet-swap { animation: pet-swap 0.45s ease-out, pet-peek 26s ease-in-out 0.45s infinite; }
-:root:not([data-motion='off']) .pet[data-mood='sleep']:not([data-idle]) .pet-eyes { animation: pet-peek-eyes 26s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-mood='sleep']:not([data-idle]) .pet-lids { animation: pet-peek-lids 26s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-fx='think'] .pet-think .td { animation: pet-dots 1.2s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-fx='think'] .pet-think .td:nth-of-type(2) { animation-delay: 0.2s; }
-:root:not([data-motion='off']) .pet[data-fx='think'] .pet-think .td:nth-of-type(3) { animation-delay: 0.4s; }
-:root:not([data-motion='off']) .pet[data-fx='wince'] { animation: pet-shake 0.4s ease-in-out 3; }
-:root:not([data-motion='off']) .pet[data-fx='compact'] .pet-body { animation: pet-squish 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-:root:not([data-motion='off']) .pet[data-fx='impatient'] .pet-arm-r { animation: pet-arm-wave 0.3s ease-in-out infinite alternate; }
-:root:not([data-motion='off']) .pet[data-fx='impatient'] .pet-bang { animation-duration: 0.35s; }
-:root:not([data-motion='off']) .pet[data-ctx='full'] .pet-body { animation: pet-bob 1.1s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-idle='drowsy'] .pet-arm-l { animation: pet-stretch-l 7s ease-in-out infinite; }
-:root:not([data-motion='off']) .pet[data-idle='drowsy'] .pet-arm-r { animation: pet-stretch-r 7s ease-in-out infinite; }
 
 /* the scenes follow the same events: a word in the corner, a flash, three dots, a context gauge along the bottom edge, a dimmer night */
 .sc-flash { fill: var(--danger); opacity: 0; }
@@ -1380,7 +1235,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .pet-corner { transition: opacity 0.3s ease; }
 .pet-corner[data-cover] { opacity: 0.22; }
 .pet-corner[data-side='left'] { right: auto; left: 22px; flex-direction: row; }
-.pet-corner[data-side='left'][data-companion]:not([data-companion='mole']) { left: 16px; }
+.pet-corner[data-side='left'][data-companion] { left: 16px; }
 .pet-corner[data-side='left'] .pet-burst { right: auto; left: 56px; }
 
 /* ---- 1.7.0: while a terminal is in an ssh session its outline and chip say so; a host that looks like production is red ---- */
@@ -1434,3 +1289,70 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .settings-nav { width: 212px; }
 .settings-nav button { white-space: nowrap; }
 .tm-row:hover .tm-line, .tm-row:focus-within .tm-line, .tm-row[data-focused] .tm-line { padding-right: 112px; } /* (the ⌘ number and the row's buttons lie there) */
+:root:not([data-motion='off']) .scene[data-flinch='1'] { animation: pet-flinch 0.4s ease-out; transform-box: fill-box; transform-origin: 50% 100%; }
+
+/* ---- 1.9.0: the Core, the mark of one agent (AgentMark). Colour is the state; the arc is the context; motion only under Animations. ---- */
+.agent-mark { flex: none; width: 28px; height: 28px; color: var(--faint); overflow: visible; }
+.tm-row > .agent-mark { grid-row: 1 / span 2; align-self: center; }
+.ap-from .agent-mark { width: 14px; height: 14px; }
+.am-base, .am-ring, .am-inner { fill: none; stroke: currentColor; }
+.am-base { stroke-width: 1.4; opacity: 0.32; }
+.am-ring { stroke-width: 4.2; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 40px 40px; }
+.am-inner { stroke-width: 1.6; stroke-dasharray: 22 9; opacity: 0.7; transform-origin: 40px 40px; }
+.am-halo { fill: currentColor; opacity: 0.16; }
+.am-core { fill: currentColor; }
+.agent-mark[data-state='none'] { color: var(--faint); opacity: 0.55; }
+.agent-mark[data-state='idle'] { color: var(--muted); }
+.agent-mark[data-state='working'] { color: var(--accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.agent-mark[data-state='needs-you'] { color: var(--warn); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--warn) 75%, transparent)); }
+@keyframes am-spin { to { transform: rotate(270deg); } }
+@keyframes am-spin-back { to { transform: rotate(-360deg); } }
+@keyframes am-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+:root:not([data-motion='off']) .agent-mark[data-state='working'] .am-ring { animation: am-spin 6s linear infinite; }
+:root:not([data-motion='off']) .agent-mark[data-state='working'] .am-inner { animation: am-spin-back 9s linear infinite; }
+:root:not([data-motion='off']) .agent-mark[data-state='needs-you'] .am-core { animation: am-pulse 1.6s ease-in-out infinite; transform-origin: 40px 40px; }
+
+/* ---- 1.9.0: the glass command bar (Search or jump) and its pill in the title bar ---- */
+.modal:has(> .cmdbar) { width: min(660px, 92vw); background: transparent; border-color: color-mix(in srgb, var(--text) 16%, transparent); border-radius: 18px; overflow: hidden; }
+.cmdbar { background: color-mix(in srgb, var(--surface) 72%, transparent); backdrop-filter: blur(30px) saturate(1.5); }
+.cmdbar .pal-input { padding: 0 20px; }
+.cmdbar .palette-list { padding: 8px; max-height: 56vh; }
+.cmdbar .pal-row { height: 40px; border-radius: 10px; }
+.cmdbar .pal-row .pal-ico { background: transparent; }
+.cmdbar .pal-row .agent-mark { width: 22px; height: 22px; }
+.cmdbar .pal-row kbd { margin-left: auto; }
+.cmdbar .pal-group { padding: 12px 12px 5px; }
+.tb-left { margin-right: 6px; }
+.tb-search { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--hover); color: var(--muted); font-size: 12px; cursor: pointer; }
+.tb-search:hover { color: var(--text); border-color: var(--line-strong); }
+.tb-search kbd { font: 10.5px var(--font-ui, sans-serif); padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--faint); background: transparent; }
+@media (max-width: 1279px) { .tb-search-text { display: none; } }
+@media (max-width: 859px) { .tb-search { display: none; } }
+/* today's figure in the title bar is steady: not the answer's running figure, no flash with each answer */
+.cost-chip[data-today] { color: var(--muted); animation: none !important; }
+.cost-chip[data-today].warn { color: var(--warn); }
+.cost-chip[data-today].danger { color: var(--danger); }
+
+/* ---- 1.9.0: gauges, glow, glass toasts ---- */
+.sp-gauges { display: flex; gap: 8px; justify-content: space-around; padding: 4px 2px 6px; }
+.gauge { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.gauge-ring { width: 52px; height: 52px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1turn), var(--hover) 0); -webkit-mask: radial-gradient(circle, transparent 0 60%, #000 62%); mask: radial-gradient(circle, transparent 0 60%, #000 62%); }
+.gauge[data-level='warn'] .gauge-ring { background: conic-gradient(var(--warn) calc(var(--p) * 1turn), var(--hover) 0); }
+.gauge[data-level='danger'] .gauge-ring { background: conic-gradient(var(--danger) calc(var(--p) * 1turn), var(--hover) 0); }
+.gauge[role='img'] .gauge-ring { background: var(--active); opacity: 0.7; }
+.gauge-num { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; place-items: center; font: 600 10.5px var(--font-ui, sans-serif); font-variant-numeric: tabular-nums; color: var(--text); }
+.gauge small { font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.panes:not([data-count='1']) > .pane { border-radius: 12px; }
+.panes:not([data-count='1']) > .pane[data-focused] { box-shadow: 0 0 0 1px var(--accent-line), 0 0 22px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ap-slot { box-shadow: 0 0 22px color-mix(in srgb, var(--warn) 22%, transparent); }
+.toast { backdrop-filter: blur(14px) saturate(1.3); background: color-mix(in srgb, var(--raised-2) 80%, transparent); }
+
+/* ---- 1.9.0: Settings search ---- */
+.settings-search { display: flex; align-items: center; gap: 7px; height: 30px; margin: 0 0 6px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--hover); color: var(--faint); }
+.settings-search:focus-within { border-color: var(--accent-line); color: var(--muted); }
+.settings-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font-size: 12.5px; }
+.settings-search input::-webkit-search-cancel-button { display: none; }
+.set-sec { display: contents; }
+.set-sec[hidden], .settings .field[hidden], .settings-none[hidden] { display: none !important; }
+.settings-body[data-searching] .set-sec > :not(.field):not(h4) { display: none; }
+.settings-none { margin: 18px 0; color: var(--faint); font-size: 12.5px; }

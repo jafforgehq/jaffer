@@ -57,7 +57,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'subagent',
     title: 'Subagent',
     short: 'A subagent is a helper Claude that the main Claude starts for a side task. It works in its own context and reports back a result.',
-    more: 'Claude Code has built-in helpers, and you can define your own in .claude/agents (for a project) or ~/.claude/agents (for you). Jaffer shows each running helper as an extra small mole and lists it in the agent card, without its id.',
+    more: 'Claude Code has built-in helpers, and you can define your own in .claude/agents (for a project) or ~/.claude/agents (for you). Jaffer shows each running helper as a small satellite on the Core and lists it in the agent card, without its id.',
   },
   {
     id: 'hook',
@@ -116,8 +116,8 @@ export const GLOSSARY: GlossaryEntry[] = [
   {
     id: 'companion',
     title: 'Companion',
-    short: 'The companion is the little mole (or scene) that lives in each terminal. It digs while something runs and pops up when Claude needs you.',
-    more: 'Each helper Claude gets its own small mole. Choose another companion, its size, or switch it off in Settings → Appearance. It only shows what Claude Code reports; it never does anything itself.',
+    short: 'The companion is the Core (or another scene) that lives in each terminal. Its rings spin while something runs and it glows amber when Claude needs you.',
+    more: 'Each helper Claude gets its own small satellite. Choose another companion, its size, or switch it off in Settings → Appearance. It only shows what Claude Code reports; it never does anything itself.',
   },
   {
     id: 'side-panel',

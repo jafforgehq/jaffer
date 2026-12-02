@@ -98,7 +98,7 @@ export const actions: Action[] = [
   { id: 'split-terminal', title: 'Split terminal', section: 'Terminal', keys: '⌘D', keywords: 'new pane split view second shell', run: splitTerminal },
   { id: 'close-terminal', title: 'Close terminal', section: 'Terminal', keys: '⇧⌘W', keywords: 'end pane split delete', run: () => closeTerminal() },
   { id: 'zoom-terminal', title: 'Zoom terminal', section: 'Terminal', keys: '⇧⌘↩', keywords: 'pane split maximize full fill one', run: toggleZoom },
-  { id: 'terminal-companion', title: 'Companion for this terminal: next', section: 'Terminal', keywords: 'pet mole cat garden matrix radar different pane split', run: nextPaneCompanion },
+  { id: 'terminal-companion', title: 'Companion for this terminal: next', section: 'Terminal', keywords: 'pet core cat garden matrix radar different pane split', run: nextPaneCompanion },
   { id: 'next-terminal', title: 'Next terminal', section: 'Terminal', keys: '⌘]', keywords: 'pane split focus', run: () => cycleTerminal(1) },
   { id: 'prev-terminal', title: 'Previous terminal', section: 'Terminal', keys: '⌘[', keywords: 'pane split focus', run: () => cycleTerminal(-1) },
   { id: 'focus-terminal-1', title: 'Terminal 1', section: 'Terminal', keys: '⌘1', keywords: 'pane split focus first', run: () => focusTerminal(1) },

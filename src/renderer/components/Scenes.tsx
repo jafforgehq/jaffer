@@ -40,7 +40,7 @@ export interface SceneAgent {
 }
 
 export interface SceneProps {
-  variant: Exclude<Companion, 'mole'>;
+  variant: Companion;
   mood: PetMood;
   effort: Effort;
   agents: SceneAgent[];
@@ -75,7 +75,7 @@ const FLAKES = Array.from({ length: 9 }, (_, i) => ({ x: 14 + i * 26.5, y: 8 + (
 
 /**
  * The frame every scene shares: a dark panel in the corner of the terminal. Everything about how it moves is CSS keyed on
- * `data-mood`, `data-effort` and `data-density`, as the mole's is, so it stands still under Animations off and Reduce motion.
+ * `data-mood`, `data-effort` and `data-density`, as the companion's is, so it stands still under Animations off and Reduce motion.
  */
 function Frame({ p, children }: { p: Inner; children: ComponentChildren }): VNode {
   const season = currentSeason();
@@ -543,7 +543,7 @@ function Garden({ p }: { p: Inner }): VNode {
 
 // ----------------------------------------------------------------------------------------------------------------
 
-/** One of the scenes that can replace the mole. */
+/** One of the scenes. */
 export function Scene(props: SceneProps): VNode {
   const uid = useRef('');
   if (!uid.current) uid.current = `sc${++sceneCount}`;

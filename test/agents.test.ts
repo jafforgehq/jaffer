@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentRows, slotRequest, statusLine, taskTitle, type AgentRow } from '../src/renderer/agents';
+import { agentRows, jumpItems, slotRequest, statusLine, taskTitle, type AgentRow } from '../src/renderer/agents';
 import type { ClaudeSession } from '../src/core/claude/watcher';
 import type { ApprovalView } from '../src/core/claude/approvals';
 
@@ -69,5 +69,40 @@ describe('taskTitle', () => {
     expect(taskTitle('b', items, new Map())).toBe('');
     expect(taskTitle(undefined, items, new Map())).toBe('');
     expect(taskTitle('a', null, new Map())).toBe('');
+  });
+});
+
+describe('jumpItems: what the command bar adds to its list', () => {
+  const claudes = of(session('a', 'main', 'working'), session('b', 'p2', 'idle'));
+  const name = (pane: string) => ({ main: 'api', p2: 'auth' })[pane] ?? pane;
+  const paneOf = (id: string) => (id === 'a' ? 'main' : id === 'b' ? 'p2' : null);
+  const rowsOf = (panes: string[], waiting: ApprovalView[] = []) => agentRows(panes, 'main', claudes, waiting);
+
+  it('is empty with one terminal and nothing waiting (no empty headings)', () => {
+    expect(jumpItems(rowsOf(['main']), name, [], paneOf)).toEqual({ needs: [], agents: [] });
+  });
+
+  it('lists every terminal in grid order once there are two, with its ⌘ number', () => {
+    const { agents } = jumpItems(rowsOf(['p2', 'main']), name, [], paneOf);
+    expect(agents.map((x) => [x.pane, x.title, x.hint])).toEqual([['p2', 'auth', '⌘1'], ['main', 'api', '⌘2']]);
+  });
+
+  it('names a waiting request with its terminal and the one redacted line, and sends Enter to that terminal', () => {
+    const r = ask('r1', 'b');
+    const { needs } = jumpItems(rowsOf(['main', 'p2'], [r]), name, [r], paneOf);
+    expect(needs).toHaveLength(1);
+    expect(needs[0]).toMatchObject({ pane: 'p2', hint: '⌘2' });
+    expect(needs[0]!.title).toBe('auth wants to use Bash: ls');
+  });
+
+  it('leaves out a request from a session in no known terminal (the request slot still shows it)', () => {
+    const r = ask('r2', 'zzz');
+    expect(jumpItems(rowsOf(['main', 'p2'], [r]), name, [r], paneOf).needs).toEqual([]);
+  });
+
+  it('keeps one item per request, oldest first', () => {
+    const r1 = ask('r1', 'a');
+    const r2 = ask('r2', 'b');
+    expect(jumpItems(rowsOf(['main', 'p2'], [r1, r2]), name, [r1, r2], paneOf).needs.map((x) => x.pane)).toEqual(['main', 'p2']);
   });
 });

@@ -6,8 +6,11 @@ import { nowCardModel, todayTimeline } from '../panel';
 import { slotRequest } from '../agents';
 import { askToExplain, explainCard, explainLast, explainSupported } from './Explain';
 import { ApprovalAsk } from './Chrome';
+import { AgentMark } from './AgentMark';
 import { InfoButton } from './InfoButton';
 import { copyTurnCard } from '../turn-card';
+import { contextShare } from '../../shared/pet-fx';
+import { formatUsd } from '../../shared/claude-cost';
 
 const pct = (f: number) => `${Math.round(Math.min(1, Math.max(0, f)) * 100)}%`;
 
@@ -22,6 +25,7 @@ export function RequestSlot(): VNode | null {
     <section class="ap-slot" aria-label="Permission request">
       {/* (always there, empty or not: a line that came and went would move an armed Allow under the pointer) */}
       <div class="ap-from">
+        {slot.pane && <AgentMark state="needs-you" />}
         <span class="ap-who" hidden={!slot.pane}>{slot.pane ? `${paneName(slot.pane)} · ⌘${panes.value.indexOf(slot.pane) + 1}` : ''}</span>
         <span class="ap-count" style={{ visibility: slot.total > 1 ? 'visible' : 'hidden' }}>{`1 of ${slot.total}`}</span>
       </div>
@@ -121,6 +125,42 @@ export function AgentBody({ pane, focused }: { pane: string; focused: boolean })
   );
 }
 
+/** A round gauge: a ring filled to `value` (0 to 1) when there is a scale to measure against, else a plain ring with the number inside (the cost figures are estimates with no limit here). */
+function Gauge({ kind, label, text, value, level }: { kind: string; label: string; text: string; value: number | null; level?: 'ok' | 'warn' | 'danger' }): VNode {
+  const meter = value !== null;
+  return (
+    <div
+      class="gauge"
+      data-kind={kind}
+      data-level={level}
+      role={meter ? 'meter' : 'img'}
+      aria-label={`${label}: ${text}`}
+      aria-valuemin={meter ? 0 : undefined}
+      aria-valuemax={meter ? 100 : undefined}
+      aria-valuenow={meter ? Math.round(value * 100) : undefined}
+    >
+      <span class="gauge-ring" style={{ '--p': (meter ? value : 1).toFixed(3) }} />
+      <b class="gauge-num">{text}</b>
+      <small>{label}</small>
+    </div>
+  );
+}
+
+/** The panel's round gauges (only with cost figures on): how full the focused Claude's context is, today's cost and the last 5 hours. */
+function Gauges({ s }: { s: ReturnType<typeof currentClaude> }): VNode | null {
+  const c = cfg.value?.claude;
+  if (c?.showCost === false) return null;
+  const ctx = s && s.state !== 'ended' ? contextShare(s.context) : null;
+  const today = claudeToday.value;
+  const budget = c?.dailyBudgetUsd ?? 0;
+  const five = usage5h.value;
+  const items: VNode[] = [];
+  if (ctx !== null) items.push(<Gauge key="context" kind="context" label="context" text={`${Math.round(ctx * 100)}%`} value={ctx} level={ctx >= 0.9 ? 'danger' : ctx >= 0.7 ? 'warn' : 'ok'} />);
+  if (today && today.usd > 0) items.push(<Gauge key="today" kind="today" label="today" text={formatUsd(today.usd)} value={budget > 0 ? Math.min(1, today.usd / budget) : null} level={budget > 0 ? (today.usd >= budget ? 'danger' : today.usd >= budget * 0.8 ? 'warn' : 'ok') : undefined} />);
+  if (five && typeof five.usd === 'number' && five.usd > 0) items.push(<Gauge key="usage5h" kind="usage5h" label="last 5 h" text={formatUsd(five.usd)} value={null} />);
+  return items.length ? <div class="sp-gauges">{items}</div> : null;
+}
+
 /** Under the cards, the numbers that are about the whole day, not one terminal. */
 export function PanelFoot(): VNode {
   const s = currentClaude();
@@ -133,6 +173,7 @@ export function PanelFoot(): VNode {
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <section class="sp-foot" aria-label="Today">
+      <Gauges s={s} />
       {m.worked && (
         <div class="now-worked" data-level={m.workedLevel}>
           {m.worked}

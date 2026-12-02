@@ -380,7 +380,11 @@ export function TerminalView({ pane }: { pane: string }) {
       if (activePane.value === pane && !overlay.value && windowFocused.value && daemonUp.value) term.focus();
     });
 
-    void document.fonts.ready.then(() => !disposed && void attach());
+    // (1.9.0) the bundled font is loaded first (a lazy font would be measured late, with the fallback's cell size); never longer than a moment
+    void Promise.race([document.fonts.load('400 13px "JetBrains Mono"'), new Promise((r) => setTimeout(r, 1500))])
+      .catch(() => undefined)
+      .then(() => document.fonts.ready)
+      .then(() => !disposed && void attach());
 
     return () => {
       disposed = true;

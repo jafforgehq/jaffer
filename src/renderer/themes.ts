@@ -72,6 +72,21 @@ export const THEMES: JafferTheme[] = [
     black: '#073642', red: '#dc322f', green: '#859900', yellow: '#b58900', blue: '#268bd2', magenta: '#d33682', cyan: '#2aa198', white: '#eee8d5',
     brightBlack: '#586e75', brightRed: '#cb4b16', brightGreen: '#586e75', brightYellow: '#657b83', brightBlue: '#839496', brightMagenta: '#6c71c4', brightCyan: '#93a1a1', brightWhite: '#fdf6e3',
   }),
+  t('aurora', 'Aurora', true, '#5eead4', {
+    background: '#0a1520', foreground: '#dff5f0', cursor: '#5eead4', cursorAccent: '#0a1520', selectionBackground: '#5eead440',
+    black: '#13232f', red: '#ff7a92', green: '#6ee7b7', yellow: '#f3d67b', blue: '#7db0ff', magenta: '#b79cff', cyan: '#5eead4', white: '#cfe6e1',
+    brightBlack: '#53727f', brightRed: '#ff9bad', brightGreen: '#9af3cf', brightYellow: '#f8e4a4', brightBlue: '#a6c8ff', brightMagenta: '#cfbcff', brightCyan: '#9ff5e7', brightWhite: '#f2fffc',
+  }),
+  t('glass', 'Glass', true, '#9fb4ff', {
+    background: '#0e1219', foreground: '#e4e9f5', cursor: '#9fb4ff', cursorAccent: '#0e1219', selectionBackground: '#9fb4ff40',
+    black: '#171c27', red: '#ff7b8d', green: '#78e3a8', yellow: '#efd37d', blue: '#8eb0ff', magenta: '#c3a2ff', cyan: '#7fdcf0', white: '#cdd5e8',
+    brightBlack: '#5a6580', brightRed: '#ff9ca9', brightGreen: '#9bf0c1', brightYellow: '#f6e3a3', brightBlue: '#b2caff', brightMagenta: '#d8c3ff', brightCyan: '#a9ecf8', brightWhite: '#f7f9ff',
+  }),
+  t('ember', 'Ember', true, '#ff7a45', {
+    background: '#16100d', foreground: '#f2e7dc', cursor: '#ff7a45', cursorAccent: '#16100d', selectionBackground: '#ff7a4540',
+    black: '#221a15', red: '#ff7467', green: '#9be28a', yellow: '#f6c768', blue: '#7fb2ff', magenta: '#e29bd6', cyan: '#6fddc9', white: '#dccfc2',
+    brightBlack: '#6f5f55', brightRed: '#ff968b', brightGreen: '#b9efab', brightYellow: '#fbdc95', brightBlue: '#a7c9ff', brightMagenta: '#efb9e6', brightCyan: '#9aeadb', brightWhite: '#fff8f0',
+  }),
 ];
 
 export function themeById(id: string): JafferTheme {

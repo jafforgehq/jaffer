@@ -282,12 +282,21 @@ describe('session.stayAwake, and the autoResume an old config may still have', (
   });
 });
 
+describe('appearance.fontFamily (1.9.0)', () => {
+  it('starts with the bundled JetBrains Mono and keeps system monospace fonts behind it, so a font that fails to load still leaves a terminal font', () => {
+    const f = DEFAULT_CONFIG.appearance.fontFamily;
+    expect(f.startsWith('"JetBrains Mono"')).toBe(true);
+    expect(f).toContain('Menlo');
+    expect(f.trim().endsWith('monospace')).toBe(true);
+  });
+});
+
 describe('appearance.companion', () => {
-  it('is the mole by default, also for a config file saved before companions existed, and a choice is kept', () => {
-    expect(DEFAULT_CONFIG.appearance.companion).toBe('mole');
+  it('is the Core by default, also for a config file saved before companions existed, and a choice is kept', () => {
+    expect(DEFAULT_CONFIG.appearance.companion).toBe('core');
     fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { pet: false } }));
     const store = new ConfigStore(env.paths);
-    expect(store.get().appearance.companion).toBe('mole');
+    expect(store.get().appearance.companion).toBe('core');
     expect(store.get().appearance.pet).toBe(false); // the old on/off switch is untouched
     store.patch({ appearance: { companion: 'matrix' } });
     expect(new ConfigStore(env.paths).get().appearance.companion).toBe('matrix');

@@ -358,7 +358,7 @@ export interface ClaudeAuthState {
 }
 /** What the Claude in the terminal is doing, pushed by the daemon from its hook events (newest change first). */
 export const claudeLive = signal<ClaudeSession[]>([]);
-/** The Claude session the mole and the title bar follow: the focused terminal's (its hooks name the terminal), else the most recently changed one that has not ended. */
+/** The Claude session the companion and the title bar follow: the focused terminal's (its hooks name the terminal), else the most recently changed one that has not ended. */
 export const currentClaude = (): ClaudeSession | null => {
   const live = claudeLive.value.filter((s) => s.state !== 'ended');
   return live.find((s) => s.pane === activePane.value) ?? live[0] ?? null;

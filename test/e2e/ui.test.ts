@@ -198,12 +198,12 @@ describe('Jaffer UI end to end', () => {
     // Jaffer drove the sign-in itself: nothing was typed into the user's shell
     await until(async () => /❯/.test(await termText()), 20_000, 'the shell prompt');
     expect(await termText()).not.toMatch(/auth login/);
-    // a calm window: the terminal, a title bar, and the mole
+    // a calm window: the terminal, a title bar, and the companion
     expect(await page.locator('.rail, .statusbar, .agent, .panel-head').count()).toBe(0);
-    await page.waitForSelector('.pet-corner .pet');
+    await page.waitForSelector('.pet-corner .scene');
   }, 90_000);
 
-  it('a calm window: only the terminal, the title bar, the mole and the one side panel, whatever keys are pressed', async () => {
+  it('a calm window: only the terminal, the title bar, the companion and the one side panel, whatever keys are pressed', async () => {
     for (const k of ['Meta+j', 'Meta+Shift+M']) await page.keyboard.press(k); // the Claude panel and the memory drawer are gone (⌘B is the side panel's since 1.1.0)
     await sleep(300);
     expect(await page.locator('.rail, .statusbar, .agent, .panel-head, .side').count()).toBe(0);
@@ -220,11 +220,11 @@ describe('Jaffer UI end to end', () => {
     // and the 2 px tool strip under the title bar (feature 6): nothing else between the title bar and the card
     expect(await page.$$eval('.stage > *', (els) => els.map((e) => e.className).filter((c) => !/^(titlebar|tool-strip|daemon-banner|workspace)\b/.test(c)))).toEqual([]);
     expect(await page.locator('.titlebar .seg-btn, .titlebar .seg').count()).toBe(0); // the folder, the branch, the ring, the cost
-    expect(await page.locator('.titlebar button:not(.panel-toggle)').count()).toBe(0); // and one button: the side panel's
+    expect(await page.locator('.titlebar button:not(.panel-toggle):not(.tb-search)').count()).toBe(0); // and two buttons: the side panel's and, since 1.9.0, the search pill (it only opens the palette)
     expect(await page.locator('.titlebar', { hasText: /memory/i }).count()).toBe(0);
     const term = (await page.locator('.terminal-area').boundingBox())!;
     const pet = (await page.locator('.pet-corner').boundingBox())!;
-    expect(pet.x + pet.width).toBeLessThanOrEqual(term.x + term.width + 0.5); // the mole sits inside a corner of the terminal
+    expect(pet.x + pet.width).toBeLessThanOrEqual(term.x + term.width + 0.5); // the companion sits inside a corner of the terminal
     expect(pet.y + pet.height).toBeLessThanOrEqual(term.y + term.height + 0.5);
     expect(await page.$eval('.pet-corner', (el) => getComputedStyle(el).pointerEvents)).toBe('none'); // and never takes a click or a selection
     await shot('02a-calm-window');
@@ -427,39 +427,39 @@ describe('Jaffer UI end to end', () => {
     await page.waitForSelector('.settings', { state: 'detached' });
   });
 
-  it('the pet: asleep when nothing runs, digging while something does, up when Claude needs you, cheering after a turn, gone when switched off', async () => {
-    const pet = '.pet-corner .pet';
+  it('the companion: asleep when nothing runs, working while something does, alert when Claude needs you, cheering after a turn, gone when switched off', async () => {
+    const pet = '.pet-corner .scene';
     const mood = () => page.getAttribute(pet, 'data-mood');
-    const arm = `${pet} .pet-arm-l`;
+    const arm = `${pet} .co-ring.outer`; // what turns while the Core works
     const cs = (sel: string, prop: string) => page.$eval(sel, (el, p) => (getComputedStyle(el) as any)[p as string], prop);
     await page.waitForSelector(pet);
     // a clean slate: earlier tests left Claude sessions behind, and an open Claude Code (even idle) is not sleep
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
-    await until(async () => (await mood()) === 'sleep', 8_000, 'the pet to be asleep');
+    await until(async () => (await mood()) === 'sleep', 8_000, 'the Core to be asleep');
     await shot('14a-pet-sleep');
-    // something runs: it digs, and the claws move
+    // something runs: it works, and the rings turn
     await page.click('.term');
     await page.keyboard.type('sleep 40', { delay: 4 });
     await page.keyboard.press('Enter');
-    await until(async () => (await mood()) === 'dig', 8_000, 'the pet to dig');
-    expect(await cs(arm, 'animationName')).toContain('pet-dig');
+    await until(async () => (await mood()) === 'dig', 8_000, 'the Core to work');
+    expect(await cs(arm, 'animationName')).toContain('rd-spin');
     await sleep(250);
     await shot('14b-pet-dig');
-    // Claude needs the person: it pops up
+    // Claude needs the person: it alerts
     const bash = { session_id: 'pet-1', tool_name: 'Bash', tool_input: { command: 'rm -rf build' }, tool_use_id: 'p1' };
     await sendHook('PreToolUse', bash);
     await sendHook('Notification', { session_id: 'pet-1', message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt' });
-    await until(async () => (await mood()) === 'alert', 8_000, 'the pet to pop up');
+    await until(async () => (await mood()) === 'alert', 8_000, 'the Core to alert');
     await sleep(250);
     await shot('14c-pet-alert');
     // answered, works, finishes: it cheers for a moment, then goes back to what is still running
     await sendHook('PostToolUse', bash);
     await sendHook('Stop', { session_id: 'pet-1', last_assistant_message: 'done' });
-    await until(async () => (await mood()) === 'cheer', 8_000, 'the pet to cheer');
+    await until(async () => (await mood()) === 'cheer', 8_000, 'the Core to cheer');
     await sleep(150);
     await shot('14d-pet-cheer');
-    await until(async () => (await mood()) === 'dig', 8_000, 'the pet to go back to digging (the command still runs)');
-    // macOS "Reduce motion": the claws stand still even though the setting is on
+    await until(async () => (await mood()) === 'dig', 8_000, 'the Core to go back to working (the command still runs)');
+    // macOS "Reduce motion": the rings stand still even though the setting is on
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(parseFloat(String(await cs(arm, 'animationDuration')))).toBeLessThan(0.001);
     await page.emulateMedia({ reducedMotion: null });
@@ -470,44 +470,45 @@ describe('Jaffer UI end to end', () => {
     expect(await cs(arm, 'animationName')).toBe('none');
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: true } }));
     await page.keyboard.press('Control+c');
-    await until(async () => (await mood()) === 'rest', 8_000, 'the pet to rest (Claude is open and idle)');
+    await until(async () => (await mood()) === 'rest', 8_000, 'the Core to rest (Claude is open and idle)');
     await shot('14e-pet-rest');
     await sendHook('SessionEnd', { session_id: 'pet-1' });
-    await until(async () => (await mood()) === 'sleep', 8_000, 'the pet to sleep again');
+    await until(async () => (await mood()) === 'sleep', 8_000, 'the Core to sleep again');
     // switched off in Settings: gone
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { pet: false } }));
-    await until(async () => (await page.locator(pet).count()) === 0, 8_000, 'the pet to leave');
+    await until(async () => (await page.locator(pet).count()) === 0, 8_000, 'the Core to leave');
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { pet: true } }));
     await page.waitForSelector(pet);
   }, 90_000);
 
-  it('the crew: a helper mole for every background agent, they outlive the main turn, cheer when done, and leave with the session', async () => {
-    const helpers = '.pet-corner .pet-helper';
-    const count = () => page.locator(helpers).count();
-    const moods = () => page.$$eval(helpers, (els) => els.map((e) => (e as HTMLElement).dataset.mood));
+  it('the crew: a satellite for every background agent, they outlive the main turn, cheer when done, and leave with the session', async () => {
+    const scene = '.pet-corner[data-companion=\'core\'] .scene';
+    const helpers = `${scene} .co-sat`;
+    const count = async () => Number(await page.getAttribute(scene, 'data-agents'));
+    const moods = () => page.$$eval(helpers, (els) => els.map((e) => (e as HTMLElement).dataset.state));
     const cs = (sel: string, prop: string) => page.$eval(sel, (el, p) => (getComputedStyle(el) as any)[p as string], prop);
     const hook = (name: string, over: Record<string, unknown> = {}) => sendHook(name, { session_id: 'crew-1', ...over });
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
-    await until(async () => (await count()) === 0, 8_000, 'no helpers to start with');
+    await until(async () => (await count()) === 0, 8_000, 'no satellites to start with');
     await hook('SessionStart');
     await hook('UserPromptSubmit', { prompt: 'research three things' });
     await hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
     await hook('SubagentStart', { agent_id: 'a2', agent_type: 'general-purpose' });
-    await until(async () => (await count()) === 2, 8_000, 'two helper moles');
+    await until(async () => (await count()) === 2, 8_000, 'two satellites');
     expect(await moods()).toEqual(['dig', 'dig']);
-    expect(await cs(`${helpers} .pet-body`, 'animationName')).toContain('pet-bob');
-    expect(await page.textContent('.pet-corner .pet[data-role="main"] title')).toMatch(/2 background agents working/); // said in words too, for anyone who cannot see it
-    await sleep(600); // past the moment they pop out of their molehills
+    expect(await cs(`${scene} .co-orbit`, 'animationName')).toContain('rd-spin');
+    expect(await page.textContent(`${scene} title`)).toMatch(/2 background agents working/); // said in words too, for anyone who cannot see it
+    await sleep(600);
     await shot('14f-pet-crew');
     // the main turn ends, the agents go on: background agents outlive the turn that started them
     await hook('Stop', { last_assistant_message: 'two agents are on it' });
     await sleep(400);
     expect(await count()).toBe(2);
     expect(await moods()).toEqual(['dig', 'dig']);
-    // one agent finishes: its mole cheers, then leaves
+    // one agent finishes: its satellite cheers, then leaves
     await hook('SubagentStop', { agent_id: 'a1', agent_type: 'Explore' });
-    await until(async () => (await moods()).join() === 'dig,cheer', 5_000, 'one helper to cheer');
-    await until(async () => (await count()) === 1, 6_000, 'the finished helper to leave');
+    await until(async () => (await moods()).join() === 'dig,cheer', 5_000, 'one satellite to cheer');
+    await until(async () => (await count()) === 1, 6_000, 'the finished satellite to leave');
     // a crowd is capped
     for (const id of ['a3', 'a4', 'a5']) await hook('SubagentStart', { agent_id: id, agent_type: 'Explore' });
     await until(async () => (await count()) === 3, 8_000, 'the crew capped at three');
@@ -519,22 +520,21 @@ describe('Jaffer UI end to end', () => {
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: false } }));
     await until(async () => (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off', 8_000, 'motion to be off');
     expect(await count()).toBe(3);
-    expect(await cs(`${helpers} .pet-body`, 'animationName')).toBe('none');
+    expect(await cs(`${scene} .co-orbit`, 'animationName')).toBe('none');
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: true } }));
     // the session ends: no agent is running any more
     await hook('SessionEnd');
-    await until(async () => (await count()) === 0, 8_000, 'the crew to leave with the session');
+    await until(async () => (await count()) === 0, 8_000, 'the satellites to leave with the session');
   }, 90_000);
 
-  it('the longer an agent works, the harder its mole works: faster, sweating, a hard hat and a bigger pile', async () => {
-    const main = '.pet-corner .pet[data-role="main"]';
-    const helpers = '.pet-corner .pet-helper';
-    const efforts = () => page.$$eval(helpers, (els) => els.map((e) => (e as HTMLElement).dataset.effort));
+  it('the longer a turn works, the harder the Core works: the effort level rises, the rings turn faster, and it says so in words', async () => {
+    const scene = '.pet-corner[data-companion=\'core\'] .scene';
+    const ring = `${scene} .co-ring.outer`;
     const cs = (sel: string, prop: string) => page.$eval(sel, (el, p) => (getComputedStyle(el) as any)[p as string], prop);
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
-    await until(async () => (await page.locator(helpers).count()) === 0, 8_000, 'no helpers to start with');
+    await until(async () => (await page.getAttribute(scene, 'data-agents')) === '0', 8_000, 'no satellites to start with');
     await sleep(500); // the daemon's own trailing push of those endings must not land on top of what is injected below
-    // what the daemon would push: a turn working for six minutes and three agents of different ages
+    // what the daemon would push: a turn working for a while and three agents of different ages
     const push = (turn: number, ages: number[]) =>
       page.evaluate(
         ([t, a]) => {
@@ -546,58 +546,48 @@ describe('Jaffer UI end to end', () => {
         [turn, ages] as const,
       );
     await push(10_000, [5_000]);
-    await until(async () => (await page.getAttribute(main, 'data-effort')) === '0', 8_000, 'a fresh turn to be at effort 0');
-    expect(await cs(`${main} .pet-hat`, 'opacity')).toBe('0');
-    const calm = parseFloat(String(await cs(`${main} .pet-body`, 'animationDuration')));
+    await until(async () => (await page.getAttribute(scene, 'data-effort')) === '0', 8_000, 'a fresh turn to be at effort 0');
+    const calm = parseFloat(String(await cs(ring, 'animationDuration')));
     await push(6 * 60_000, [6 * 60_000, 150_000, 45_000]);
-    await until(async () => (await page.getAttribute(main, 'data-effort')) === '3', 8_000, 'a six-minute turn to be at effort 3');
-    await until(async () => (await efforts()).join() === '3,2,1', 8_000, 'the helpers to be as tired as their agents are old');
-    // the hat and the pile fade in over a moment
-    await until(async () => (await cs(`${main} .pet-hat`, 'opacity')) === '1', 5_000, 'the hard hat');
-    await until(async () => (await cs(`${main} .pet-pile`, 'opacity')) === '1', 5_000, 'the pile of dirt');
-    expect(await cs(`${main} .pet-sweat`, 'opacity')).not.toBe('0');
-    expect(parseFloat(String(await cs(`${main} .pet-body`, 'animationDuration')))).toBeLessThan(calm * 0.6); // it digs faster
-    expect(parseFloat(String(await cs(`${helpers}:nth-of-type(4) .pet-body`, 'animationDuration')))).toBeGreaterThan(parseFloat(String(await cs(`${main} .pet-body`, 'animationDuration')))); // and the younger agent's mole is calmer
-    expect(await page.textContent(`${main} title`)).toMatch(/working hard/);
+    await until(async () => (await page.getAttribute(scene, 'data-effort')) === '3', 8_000, 'a six-minute turn to be at effort 3');
+    await until(async () => (await page.getAttribute(scene, 'data-agents')) === '3', 8_000, 'a satellite for each agent');
+    expect(parseFloat(String(await cs(ring, 'animationDuration')))).toBeLessThan(calm * 0.6); // it turns faster
+    expect(await page.textContent(`${scene} title`)).toMatch(/working hard/);
     await sleep(500);
     await shot('14g-pet-effort');
-    // Animations off: the hat and the pile still say how long it has been
+    // Animations off: the same effort level, standing still
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: false } }));
     await until(async () => (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off', 8_000, 'motion to be off');
-    await until(async () => (await cs(`${main} .pet-hat`, 'opacity')) === '1', 5_000, 'the hard hat to stay on');
-    expect(await cs(`${main} .pet-body`, 'animationName')).toBe('none');
+    expect(await page.getAttribute(scene, 'data-effort')).toBe('3');
+    expect(await cs(ring, 'animationName')).toBe('none');
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: true } }));
-    // a new agent starts fresh
-    await push(6 * 60_000, [6 * 60_000, 2_000]);
-    await until(async () => (await efforts()).join() === '3,0', 8_000, 'a new agent to start at effort 0');
     // the turn is over: nothing is left running
     await sendHook('SessionStart', { session_id: 'effort-2' });
     await sendHook('SessionEnd', { session_id: 'effort-2' });
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
-    await until(async () => (await page.getAttribute(main, 'data-effort')) === '0', 8_000, 'the effort to reset when the work stops');
+    await until(async () => (await page.getAttribute(scene, 'data-effort')) === '0', 8_000, 'the effort to reset when the work stops');
   }, 90_000);
 
-  it('companions: Settings lists all eight, choosing one swaps the corner, an unknown one is the mole, and the switch still turns it off', async () => {
+  it('companions: Settings lists all seven, choosing one swaps the corner, an unknown one (a saved mole too) is the Core, and the switch still turns it off', async () => {
     const setApp = (appearance: object) => page.evaluate((a) => window.jaffer.call('config.patch', { appearance: a }), appearance);
     const corner = (c: string) => `.pet-corner[data-companion='${c}']`;
     await page.keyboard.press('Meta+,');
     await page.waitForSelector('.settings');
     await page.locator('.settings-nav button', { hasText: 'Appearance' }).click();
     const cards = page.locator('.companions .companion-card');
-    expect(await cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id))).toEqual(['mole', 'matrix', 'agents', 'warp', 'radar', 'core', 'cat', 'garden']);
+    expect(await cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id))).toEqual(['core', 'matrix', 'agents', 'warp', 'radar', 'cat', 'garden']);
     expect(await page.getAttribute('.companions', 'role')).toBe('radiogroup');
-    // the mole is the one in use, and every tile is a live specimen (a scene, or the mole and its helper)
-    expect(await page.getAttribute('.companion-card[data-id="mole"]', 'aria-checked')).toBe('true');
+    // the Core is the one in use, and every tile is a live specimen (a scene)
+    expect(await page.getAttribute('.companion-card[data-id="core"]', 'aria-checked')).toBe('true');
     expect(await page.locator('.comp-prev .scene').count()).toBe(7);
-    expect(await page.locator('.comp-prev .pet').count()).toBe(2);
-    expect(await page.locator(corner('mole')).count()).toBe(1);
-    // seven animations on the page at once (the corner and eight previews): no id may exist twice (a clip path or a gradient would be the first one's)
+    expect(await page.locator(corner('core')).count()).toBe(1);
+    // eight scenes on the page at once (the corner and seven previews): no id may exist twice (a clip path or a gradient would be the first one's)
     expect(await page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); return ids.filter((id, i) => ids.indexOf(id) !== i); })).toEqual([]);
     await page.locator('.companion-card[data-id="matrix"]').click();
     await page.waitForSelector(`${corner('matrix')} .scene[data-variant="matrix"]`);
-    expect(await page.locator('.pet-corner .pet').count()).toBe(0); // the mole left
+    expect(await page.locator(corner('core')).count()).toBe(0); // the Core left
     expect(await page.getAttribute('.companion-card[data-id="matrix"]', 'aria-checked')).toBe('true');
-    expect(await page.getAttribute('.companion-card[data-id="mole"]', 'aria-checked')).toBe('false');
+    expect(await page.getAttribute('.companion-card[data-id="core"]', 'aria-checked')).toBe('false');
     // the keyboard: arrows move through the group and choose
     await page.focus('.companion-card[data-id="matrix"]');
     await page.keyboard.press('ArrowRight');
@@ -606,22 +596,27 @@ describe('Jaffer UI end to end', () => {
     await page.keyboard.press('ArrowLeft');
     await page.waitForSelector(`${corner('matrix')} .scene`);
     await page.keyboard.press('ArrowLeft');
-    await page.waitForSelector(`${corner('mole')} .pet`);
+    await page.waitForSelector(`${corner('core')} .scene`);
     await page.keyboard.press('ArrowLeft'); // and round the end of the list: the first one's neighbour is the last
     await page.waitForSelector(`${corner('garden')} .scene`);
     await page.keyboard.press('ArrowRight');
-    await page.waitForSelector(`${corner('mole')} .pet`);
+    await page.waitForSelector(`${corner('core')} .scene`);
     await shot('15-companions');
     // quick repeats of an arrow key each take one step from where the focus is, not from the last render
-    await page.focus('.companion-card[data-id="mole"]');
+    await page.focus('.companion-card[data-id="core"]');
     for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-    await page.waitForSelector(`${corner('warp')} .scene`); // mole, matrix, agents, warp
-    await setApp({ companion: 'core' });
-    await page.waitForSelector(`${corner('core')} .scene`);
-    // a value this version does not know (a typo, a variant from a newer one) is the mole
-    await setApp({ companion: 'hologram' });
-    await page.waitForSelector(`${corner('mole')} .pet`);
-    expect(await page.locator('.companion-card.on').count()).toBe(1);
+    await page.waitForSelector(`${corner('warp')} .scene`); // core, matrix, agents, warp
+    await setApp({ companion: 'cat' });
+    await page.waitForSelector(`${corner('cat')} .scene`);
+    // a value this version does not know (a typo, a variant from a newer one, the removed mole) is the Core
+    for (const unknown of ['hologram', 'mole']) {
+      await setApp({ companion: unknown });
+      await page.waitForSelector(`${corner('core')} .scene`);
+      expect(await page.locator('.companion-card.on').count()).toBe(1);
+      expect(await page.getAttribute('.companion-card[data-id="core"]', 'aria-checked')).toBe('true');
+      await setApp({ companion: 'cat' });
+      await page.waitForSelector(`${corner('cat')} .scene`);
+    }
     // the switch still turns the whole thing off, whatever is chosen
     await setApp({ companion: 'core' });
     await page.waitForSelector(`${corner('core')} .scene`);
@@ -630,8 +625,7 @@ describe('Jaffer UI end to end', () => {
     expect(await page.getAttribute('.companions', 'data-off')).toBe('');
     await page.locator('label.field', { hasText: 'Companion' }).locator('.switch').click();
     await page.waitForSelector(`${corner('core')} .scene`);
-    await setApp({ companion: 'mole' });
-    await page.waitForSelector(`${corner('mole')} .pet`);
+    await setApp({ companion: 'core' });
     await page.keyboard.press('Escape');
     await page.waitForSelector('.settings', { state: 'detached' });
   }, 60_000);
@@ -641,22 +635,25 @@ describe('Jaffer UI end to end', () => {
     const corner = '.pet-corner';
     const size = () => page.evaluate(async () => ((await window.jaffer.call('config.get')) as any).appearance.petSize);
     const box = async () => (await page.locator(corner).boundingBox())!;
-    await setApp({ companion: 'mole', petSize: 'normal' });
-    await page.waitForSelector(`${corner}[data-companion='mole'] .pet`);
+    await setApp({ companion: 'core', petSize: 'normal' });
+    await page.waitForSelector(`${corner}[data-companion='core'] .scene`);
     await page.keyboard.press('Meta+,');
     await page.waitForSelector('.settings');
     await page.locator('.settings-nav button', { hasText: 'Appearance' }).click();
     const select = page.locator('.settings .field', { hasText: 'Companion size' }).locator('select');
     await until(async () => (await select.inputValue()) === 'normal', 5_000, 'the select at Normal');
     await until(async () => ['1', 'none'].includes(await page.$eval(corner, (el) => getComputedStyle(el).scale)), 5_000, 'the corner at its normal scale');
-    expect(await page.textContent('.settings .field:has(select option[value="huge"])')).toContain('Makes the mole or the scene bigger or smaller in the corner.');
+    expect(await page.textContent('.settings .field:has(select option[value="huge"])')).toContain('Makes the companion bigger or smaller in the corner.');
     const normal = await box();
     const factors: Record<string, number> = { small: 0.75, normal: 1, large: 1.5, huge: 2.25 };
     for (const [id, f] of Object.entries(factors)) {
       await select.selectOption(id);
       await until(async () => (await size()) === id, 5_000, `petSize ${id} in the config`);
-      await until(async () => Math.abs((await box()).width / normal.width - f) < 0.02, 5_000, `the corner at ${f}x`);
-      expect(Math.abs((await box()).height / normal.height - f)).toBeLessThan(0.02);
+      // (the scene is wide: at huge the cap of half the terminal's width holds it back, see below)
+      const ratio = async () => (await box()).width / normal.width;
+      await until(async () => (id === 'huge' ? (await ratio()) > 1.5 && (await ratio()) <= f + 0.02 : Math.abs((await ratio()) - f) < 0.02), 5_000, `the corner at ${f}x`);
+      const hr = (await box()).height / normal.height;
+      expect(id === 'huge' ? hr > 1.5 && hr <= f + 0.02 : Math.abs(hr - f) < 0.02).toBe(true);
       const b = await box();
       expect(Math.abs(b.x + b.width - (normal.x + normal.width))).toBeLessThan(1); // anchored at the bottom right
       expect(Math.abs(b.y + b.height - (normal.y + normal.height))).toBeLessThan(1);
@@ -664,13 +661,13 @@ describe('Jaffer UI end to end', () => {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.settings', { state: 'detached' });
     const term = (await page.locator('.terminal-area').boundingBox())!;
-    for (const companion of ['mole', 'matrix']) {
+    for (const companion of ['core', 'matrix']) {
       await setApp({ companion, petSize: 'huge' });
       await page.waitForSelector(`${corner}[data-companion='${companion}']`);
       // the cap is applied by an effect after the first layout: wait for the settled scale
       await until(async () => {
         const sc = Number(await page.$eval(corner, (el) => getComputedStyle(el).scale));
-        return companion === 'mole' ? sc === 2.25 : sc > 1.5 && sc < 2.25;
+        return sc > 1.5 && sc < 2.25;
       }, 5_000, `${companion}: the corner at its settled huge scale`);
       const b = await box();
       expect(b.x).toBeGreaterThanOrEqual(term.x - 0.5);
@@ -679,12 +676,11 @@ describe('Jaffer UI end to end', () => {
       expect(b.y + b.height).toBeLessThanOrEqual(term.y + term.height + 0.5);
       expect(await page.$eval(corner, (el) => getComputedStyle(el).pointerEvents)).toBe('none');
       const scale = Number(await page.$eval(corner, (el) => getComputedStyle(el).scale));
-      if (companion === 'mole') expect(scale).toBe(2.25);
-      else expect(scale).toBeLessThan(2.25); // the scene would be wider than half of the terminal: the cap holds it back (and it is still bigger than normal)
+      expect(scale).toBeLessThan(2.25); // the scene would be wider than half of the terminal: the cap holds it back (and it is still bigger than normal)
       expect(scale).toBeGreaterThan(1.5);
       expect(await page.$eval(corner, (el) => (el.getBoundingClientRect().width))).toBeLessThanOrEqual(term.width / 2 + 0.5); // never more than half the terminal's width
     }
-    await setApp({ companion: 'mole', petSize: 'giant' }); // an unknown value counts as normal
+    await setApp({ companion: 'core', petSize: 'giant' }); // an unknown value counts as normal
     await until(async () => Math.abs((await box()).width - normal.width) < 0.5, 5_000, 'an unknown size to draw as normal');
     await setApp({ petSize: 'normal' });
   }, 60_000);
@@ -749,12 +745,12 @@ describe('Jaffer UI end to end', () => {
       }
     } finally {
       await page.emulateMedia({ reducedMotion: null });
-      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: true, companion: 'mole' } }));
+      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { animations: true, companion: 'core' } }));
     }
-    await page.waitForSelector(".pet-corner[data-companion='mole'] .pet");
+    await page.waitForSelector(".pet-corner[data-companion='core'] .scene");
   }, 120_000);
 
-  it('the scenes show it when Claude needs you and when a turn ends (the same moods as the mole)', async () => {
+  it('the scenes show it when Claude needs you and when a turn ends (the same moods as the Core)', async () => {
     const mood = () => page.getAttribute('.pet-corner .scene', 'data-mood');
     for (const s of (await page.evaluate(() => window.jaffer.call('claude.state'))).sessions) await sendHook('SessionEnd', { session_id: s.id });
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'agents' } }));
@@ -776,9 +772,9 @@ describe('Jaffer UI end to end', () => {
       await sendHook('SessionEnd', { session_id: 'scene-2' });
       await until(async () => (await mood()) === 'sleep', 8_000, 'the scene to settle');
     } finally {
-      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole' } }));
+      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core' } }));
     }
-    await page.waitForSelector(".pet-corner[data-companion='mole'] .pet");
+    await page.waitForSelector(".pet-corner[data-companion='core'] .scene");
   }, 60_000);
 
   it('what each answer cost: a quiet figure in the title bar after every answer, with the session total, and Settings turns it off', async () => {
@@ -1497,7 +1493,7 @@ describe('Jaffer UI end to end', () => {
     await endClaude();
     const glow = () => page.getAttribute('.stage', 'data-glow');
     const t = { id: 'glow-1', turnStartedAtAgo: 5_000 };
-    expect(await glow()).toBeNull();
+    await until(async () => (await glow()) === null, 4_000, 'no glow to start with (the flash of the test before may still be fading)');
     await inject([{ ...t, state: 'working' }]);
     await until(async () => (await glow()) === 'work', 4_000, 'the working glow');
     expect(await page.$eval('.stage', (el) => getComputedStyle(el, '::after').boxShadow)).not.toBe('none');
@@ -4363,7 +4359,7 @@ describe('Jaffer UI end to end', () => {
         expect(await chipName(id)).toBe(`split-${'abcd'[i]}`);
         expect(await closeBtn(id).getAttribute('aria-label')).toBe('Close terminal');
       }
-      expect(await page.locator('.titlebar button:not(.panel-toggle):not(.tb-status)').count()).toBe(0); // (the chips are in the panes; the one terminal control up there is the status light)
+      expect(await page.locator('.titlebar button:not(.panel-toggle):not(.tb-status):not(.tb-search)').count()).toBe(0); // (the chips are in the panes; the one terminal control up there is the status light)
 
       // ⌘1..⌘4, ⌘] and ⌘[ (both wrap) move the keyboard and the outline
       for (const [key, want] of [['focus-terminal-1', 'main'], ['focus-terminal-3', 'p3'], ['next-terminal', 'p4'], ['next-terminal', 'main'], ['prev-terminal', 'p4'], ['focus-terminal-2', 'p2']] as const) {
@@ -5429,20 +5425,21 @@ describe('Jaffer UI end to end', () => {
     }
   }, 90_000);
 
-  it('seasonal touches: the mole and the scenes dress by data-season (a fake season only with ?debug), off with the setting, none outside the dates', async () => {
+  it('seasonal touches: the scenes dress by data-season (a fake season only with ?debug), off with the setting, none outside the dates', async () => {
     const page_ = (q: string) => page.goto(`${url}?${q}&renderer=${process.env.JAFFER_RENDERER ?? 'dom'}`).then(() => page.waitForSelector('.term .xterm'));
+    const core = ".pet-corner[data-companion='core'] .scene";
     try {
+      await cfgPatch({ appearance: { companion: 'core', seasonal: true, animations: true } });
       await page_('debug=1&season=winter');
-      await page.waitForSelector('.pet[data-season="winter"]');
-      expect(await page.locator('.pet[data-role="main"] .pet-season[data-season="winter"]').count()).toBe(1);
-      expect(await page.locator('.pet-helper[data-season]').count()).toBe(0);
-      expect(await page.$eval('.pet-season .ps-c', (el) => getComputedStyle(el).fill)).toBe('rgb(244, 241, 234)'); // (the brim is snow-white whatever the theme's text colour)
+      await page.waitForSelector(`${core}[data-season="winter"] .sc-flake`);
+      expect(await page.locator(`${core} .sc-flake`).count()).toBe(9);
+      expect(await page.$eval('.scene .sc-flake', (el) => getComputedStyle(el).fill)).toBe('rgb(244, 241, 234)'); // snow-white whatever the theme's text colour
       await shot('19d-season-winter');
       await page_('debug=1&season=halloween');
-      await page.waitForSelector('.pet[data-season="halloween"] .pet-season[data-season="halloween"]');
+      await page.waitForSelector(`${core}[data-season="halloween"] .sc-flake`);
       await page_('debug=1&season=valentine');
-      await page.waitForSelector('.pet[data-season="valentine"] .pet-season[data-season="valentine"]');
-      // the scenes: the attribute and a few dots, drifting only with motion on
+      await page.waitForSelector(`${core}[data-season="valentine"] .sc-flake`);
+      // the dots drift only with motion on
       await cfgPatch({ appearance: { companion: 'matrix' } });
       await page.waitForSelector('.scene[data-season="valentine"] .sc-flake');
       expect(await page.locator('.scene .sc-flake').count()).toBe(9);
@@ -5451,25 +5448,25 @@ describe('Jaffer UI end to end', () => {
       await cfgPatch({ appearance: { animations: false } });
       await until(async () => (await anim()) === 'none', 5_000, 'the dots to stand still with Animations off');
       await cfgPatch({ appearance: { animations: true } });
-      // the setting off: no attribute, no accessory, no dots
+      // the setting off: no attribute, no dots
       await cfgPatch({ appearance: { seasonal: false } });
       await until(async () => (await page.locator('.scene[data-season], .sc-flake').count()) === 0, 5_000, 'no season with the setting off');
-      await cfgPatch({ appearance: { companion: 'mole' } });
-      await page.waitForSelector('.pet[data-role="main"]');
-      expect(await page.locator('.pet[data-season], .pet-season').count()).toBe(0);
+      await cfgPatch({ appearance: { companion: 'core' } });
+      await page.waitForSelector(core);
+      expect(await page.locator('.scene[data-season], .sc-flake').count()).toBe(0);
       await cfgPatch({ appearance: { seasonal: true } });
-      await page.waitForSelector('.pet[data-season="valentine"]');
+      await page.waitForSelector(`${core}[data-season="valentine"]`);
       // `season=none`: nothing, whatever the date is
       await page_('debug=1&season=none');
-      await page.waitForSelector('.pet[data-role="main"]');
-      expect(await page.locator('.pet[data-season]').count()).toBe(0);
+      await page.waitForSelector(core);
+      expect(await page.locator('.scene[data-season]').count()).toBe(0);
       // without ?debug the query is ignored: the date decides
       const fake = (['halloween', 'winter', 'valentine'] as const).find((x) => x !== seasonOf(new Date()))!;
       await page_(`season=${fake}`);
-      await page.waitForSelector('.pet[data-role="main"]');
-      expect(await page.getAttribute('.pet[data-role="main"]', 'data-season')).toBe(seasonOf(new Date()));
+      await page.waitForSelector(core);
+      expect(await page.getAttribute(core, 'data-season')).toBe(seasonOf(new Date()) ?? null);
     } finally {
-      await cfgPatch({ appearance: { companion: 'mole', seasonal: true, animations: true } });
+      await cfgPatch({ appearance: { companion: 'core', seasonal: true, animations: true } });
       await page_('debug=1');
     }
   }, 60_000);
@@ -5559,7 +5556,7 @@ describe('Jaffer UI end to end', () => {
     }
   }, 60_000);
 
-  it('the layout lines up at any window size: the pill is centred in the title bar and on the window, the card has even margins, the mole sits inside, nothing overflows', async () => {
+  it('the layout lines up at any window size: the pill is centred in the title bar and on the window, the card has even margins, the companion sits inside, nothing overflows', async () => {
     const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
     const cy = (b: { y: number; height: number }) => b.y + b.height / 2;
     const cx = (b: { x: number; width: number }) => b.x + b.width / 2;
@@ -5576,8 +5573,8 @@ describe('Jaffer UI end to end', () => {
       const left = card.x;
       const bottom = h - (card.y + card.height);
       expect(Math.abs(left - bottom), `card margins even (left ${left}, bottom ${bottom}) at ${where}`).toBeLessThan(1.5);
-      expect(pet.x + pet.width, `mole inside the card at ${where}`).toBeLessThanOrEqual(card.x + card.width);
-      expect(pet.y + pet.height, `mole inside the card at ${where}`).toBeLessThanOrEqual(card.y + card.height);
+      expect(pet.x + pet.width, `companion inside the card at ${where}`).toBeLessThanOrEqual(card.x + card.width);
+      expect(pet.y + pet.height, `companion inside the card at ${where}`).toBeLessThanOrEqual(card.y + card.height);
       // 1.1.0: open, the side panel is the card's right neighbour: the same gap between them, the same top and bottom, the margin on its right
       const right = panel ?? card;
       expect(Math.abs(w - (right.x + right.width) - left), `right margin equals the left one at ${where}`).toBeLessThan(1.5);
@@ -5639,12 +5636,12 @@ describe('Jaffer UI end to end', () => {
     }
   });
 
-  it('a pet in every terminal (1.5.0): one companion inside each terminal, in its own corner and clear of its chip; it follows only that terminal\'s command; appearance.pet=false hides them all', async () => {
+  it('a companion in every terminal (1.5.0): one companion inside each terminal, in its own corner and clear of its chip; it follows only that terminal\'s command; appearance.pet=false hides them all', async () => {
     const panesNow = () => page.$$eval('.panes > .pane', (els) => els.map((e) => (e as HTMLElement).dataset.pane ?? ''));
-    const moodOf = (id: string) => page.getAttribute(`.pane[data-pane="${id}"] .pet-corner .pet[data-role="main"]`, 'data-mood');
+    const moodOf = (id: string) => page.getAttribute(`.pane[data-pane="${id}"] .pet-corner .scene`, 'data-mood');
     try {
       await endClaude();
-      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole', animations: true, pet: true } }));
+      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core', animations: true, pet: true } }));
       await menu('split-terminal');
       await until(async () => (await panesNow()).length === 2, 10_000, 'two terminals');
       await until(async () => (await page.locator('.pane .pet-corner').count()) === 2, 5_000, 'a companion in each terminal');
@@ -6054,52 +6051,32 @@ describe('Jaffer UI end to end', () => {
   const working = (tool?: string, subagents: Record<string, unknown>[] = []) => inject([{ id: 'comp-1', state: 'working', tool: tool ? { name: tool, id: 'c1' } : undefined, subagents }]);
   const motion = (on: boolean) => page.evaluate((a) => window.jaffer.call('config.patch', { appearance: { animations: a } }), on);
 
-  it('the companion shows the tool Claude uses: data-tool on the mole and on its helpers, a prop for each kind, and the props stand still without motion', async () => {
-    const mole = '.pet-corner .pet[data-role="main"]';
-    const opacity = (sel: string) => page.$eval(sel, (el) => getComputedStyle(el).opacity);
+  it('the companion shows the tool Claude uses: data-tool on the Core for each kind of tool, none without a tool call or while idle', async () => {
+    const core = ".pet-corner[data-companion='core'] .scene";
     await endClaude();
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole', animations: true } }));
-    await page.waitForSelector(mole);
-    const props: Record<string, string | null> = { Bash: null, Read: '.pet-book', Grep: '.pet-book', Edit: '.pet-hammer', WebFetch: '.pet-dish', Task: '.pet-hat' };
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core', animations: true } }));
+    await page.waitForSelector(core);
     const cats: Record<string, string> = { Bash: 'shell', Read: 'read', Grep: 'read', Edit: 'write', WebFetch: 'web', Task: 'agent', mcp__x__y: 'other' };
     for (const [tool, cat] of Object.entries(cats)) {
       await working(tool);
-      await until(async () => (await page.getAttribute(mole, 'data-tool')) === cat, 5_000, `${tool}: data-tool ${cat}`);
-      for (const prop of ['.pet-book', '.pet-hammer', '.pet-dish']) expect(await opacity(`${mole} ${prop}`), `${tool} ${prop}`).toBe(props[tool] === prop ? '1' : '0'); // only its own prop shows
-      if (props[tool] === '.pet-hat') await until(async () => (await opacity(`${mole} .pet-hat`)) === '1', 3_000, 'the hard hat on for agents'); // (it fades in)
+      await until(async () => (await page.getAttribute(core, 'data-tool')) === cat, 5_000, `${tool}: data-tool ${cat}`);
     }
-    await working(); // working without a tool call open: no prop
-    await until(async () => (await page.getAttribute(mole, 'data-tool')) === null, 5_000, 'no data-tool without a tool call');
+    await working(); // working without a tool call open: none
+    await until(async () => (await page.getAttribute(core, 'data-tool')) === null, 5_000, 'no data-tool without a tool call');
     await working('Read');
-    await until(async () => (await page.getAttribute(mole, 'data-tool')) === 'read', 5_000, 'Read');
+    await until(async () => (await page.getAttribute(core, 'data-tool')) === 'read', 5_000, 'Read');
     await shot('16a-pet-read');
     await inject([{ id: 'comp-1', state: 'idle', tool: { name: 'Read', id: 'c1' } }]); // not working: none
-    await until(async () => (await page.getAttribute(mole, 'data-tool')) === null, 5_000, 'no data-tool while idle');
-    // helpers carry their own tool, and show the same props smaller
+    await until(async () => (await page.getAttribute(core, 'data-tool')) === null, 5_000, 'no data-tool while idle');
+    // an agent per running helper, and the tool stays the main one's
     await working('Bash', [
       { id: 'h1', status: 'running', startAgo: 4_000, tool: 'Read' },
       { id: 'h2', status: 'running', startAgo: 4_000, tool: 'Edit' },
       { id: 'h3', status: 'running', startAgo: 4_000 },
     ]);
-    await until(async () => (await page.locator('.pet-corner .pet-helper').count()) === 3, 5_000, 'three helpers');
-    expect(await page.$$eval('.pet-corner .pet-helper', (els) => els.map((e) => e.getAttribute('data-tool')))).toEqual(['read', 'write', null]);
-    expect(await page.getAttribute(mole, 'data-tool')).toBe('shell');
-    expect(await opacity('.pet-corner .pet-helper[data-tool="read"] .pet-book')).toBe('1');
+    await until(async () => (await page.getAttribute(core, 'data-agents')) === '3', 5_000, 'three satellites');
+    expect(await page.getAttribute(core, 'data-tool')).toBe('shell');
     await shot('16b-pet-helpers-tools');
-    // motion off: the prop still shows, nothing moves
-    await working('Read');
-    await motion(false);
-    try {
-      await until(async () => (await page.evaluate(() => document.documentElement.dataset.motion)) === 'off', 8_000, 'motion to be off');
-      expect(await opacity(`${mole} .pet-book`)).toBe('1');
-      expect(await page.$eval(`${mole} .pet-book .pet-page`, (el) => getComputedStyle(el).animationName)).toBe('none');
-    } finally {
-      await motion(true);
-    }
-    // macOS Reduce motion: the page stops flipping
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    expect(parseFloat(await page.$eval(`${mole} .pet-book .pet-page`, (el) => getComputedStyle(el).animationDuration))).toBeLessThan(0.001);
-    await page.emulateMedia({ reducedMotion: null });
     await endClaude();
   }, 60_000);
 
@@ -6126,37 +6103,36 @@ describe('Jaffer UI end to end', () => {
         await until(async () => (await page.getAttribute(scene, 'data-tool')) === null && (await page.getAttribute(scene, 'data-mood')) === 'sleep', 5_000, `${variant}: no tool, asleep`);
       }
     } finally {
-      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole' } }));
+      await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core' } }));
       await endClaude();
     }
   }, 90_000);
 
-  it('the companion dozes after ten quiet minutes (dimmer, Zzz) and wakes at once with any activity', async () => {
-    const mole = '.pet-corner .pet[data-role="main"]';
+  it('the companion dozes after ten quiet minutes (dimmer) and wakes at once with any activity', async () => {
+    const core = ".pet-corner[data-companion='core'] .scene";
     const dbg = (ago: number) => page.evaluate((a) => ((window as any).__jaffer.activity.value = Date.now() - a), ago);
     await endClaude();
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole', animations: true } }));
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core', animations: true } }));
     await inject([{ id: 'comp-2', state: 'idle' }]); // Claude is open and idle (rest), not working
-    await until(async () => (await page.getAttribute(mole, 'data-mood')) === 'rest', 5_000, 'rest');
+    await until(async () => (await page.getAttribute(core, 'data-mood')) === 'rest', 5_000, 'rest');
     await dbg(9 * 60_000);
     await sleep(300);
-    expect(await page.getAttribute(mole, 'data-idle')).toBeNull(); // nine minutes: not yet
+    expect(await page.getAttribute(core, 'data-idle')).toBeNull(); // nine minutes: not yet
     await dbg(11 * 60_000);
-    await until(async () => (await page.getAttribute(mole, 'data-idle')) === 'doze', 5_000, 'doze');
-    expect(await page.$eval(mole, (el) => getComputedStyle(el).opacity)).toBe('0.5');
-    expect(await page.$eval(`${mole} .pet-zs`, (el) => getComputedStyle(el).opacity)).toBe('1');
+    await until(async () => (await page.getAttribute(core, 'data-idle')) === 'doze', 5_000, 'doze');
+    expect(await page.$eval(core, (el) => getComputedStyle(el).opacity)).toBe('0.5');
     await shot('16c-pet-doze');
     // Claude starts working: awake at once, and it does not doze while it works however long it takes
     await working('Bash');
-    await until(async () => (await page.getAttribute(mole, 'data-idle')) === null, 3_000, 'awake with Claude working');
+    await until(async () => (await page.getAttribute(core, 'data-idle')) === null, 3_000, 'awake with Claude working');
     await dbg(30 * 60_000);
     await sleep(200);
-    expect(await page.getAttribute(mole, 'data-idle')).toBeNull(); // a long turn is not a quiet one
+    expect(await page.getAttribute(core, 'data-idle')).toBeNull(); // a long turn is not a quiet one
     await inject([{ id: 'comp-2', state: 'idle' }]);
-    await until(async () => (await page.getAttribute(mole, 'data-idle')) === 'doze', 3_000, 'doze again once idle and quiet');
+    await until(async () => (await page.getAttribute(core, 'data-idle')) === 'doze', 3_000, 'doze again once idle and quiet');
     // a command (pty.start) wakes it too
     await page.evaluate(() => (window as any).__event('pty.start', { pane: 'main', cmd: 'sleep 1' }));
-    await until(async () => (await page.getAttribute(mole, 'data-idle')) === null, 3_000, 'awake with a command');
+    await until(async () => (await page.getAttribute(core, 'data-idle')) === null, 3_000, 'awake with a command');
     await page.evaluate(() => (window as any).__event('pty.command', { pane: 'main', cmd: 'sleep 1', exit: 0, durMs: 5, cwd: '/tmp' }));
     await endClaude();
   }, 30_000);
@@ -6188,8 +6164,8 @@ describe('Jaffer UI end to end', () => {
         [c, root] as const,
       );
     await endClaude();
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole', animations: true } }));
-    await page.waitForSelector('.pet-corner .pet');
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core', animations: true } }));
+    await page.waitForSelector('.pet-corner .scene');
     await cmd('make fixit-a', 2);
     await cmd('make fixit-a', 2);
     await cmd('make fixit-a', 0); // only two failures
@@ -6225,17 +6201,17 @@ describe('Jaffer UI end to end', () => {
     } finally {
       await page.emulateMedia({ reducedMotion: null }); // (a failed assertion must not leave Reduce motion on for the tests after this one)
     }
-    // the scenes get it too
+    // the other scenes get it too
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'radar' } }));
     await page.waitForSelector(".pet-corner[data-companion='radar'] .scene");
     await sleep(1_600);
     for (let i = 0; i < 3; i++) await cmd('make fixit-e', 1);
     expect(await fixes('make fixit-e', ".pet-corner[data-companion='radar']")).not.toBeNull();
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole' } }));
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core' } }));
   }, 40_000);
 
   it('a bell makes the companion flinch for a moment (once in two seconds)', async () => {
-    const mole = '.pet-corner .pet[data-role="main"]';
+    const core = ".pet-corner[data-companion='core'] .scene";
     /**
      * Rings the bell and reports, from a MutationObserver inside the page, whether `sel` got `data-flinch` within `ms` and what its animation
      * was at that moment: a flinch lasts 400 ms, which polling from outside can miss on a busy machine (and so can a second evaluate).
@@ -6254,22 +6230,22 @@ describe('Jaffer UI end to end', () => {
         [sel, ms] as const,
       );
     await endClaude();
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole', animations: true } }));
-    await page.waitForSelector(mole);
-    expect(await page.getAttribute(mole, 'data-flinch')).toBeNull();
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core', animations: true } }));
+    await page.waitForSelector(core);
+    expect(await page.getAttribute(core, 'data-flinch')).toBeNull();
     await sleep(2_100); // (an earlier test may have rung)
-    const first = await bell(mole, 3_000);
+    const first = await bell(core, 3_000);
     expect(first.seen).toBe(true);
     expect(first.animation).toContain('pet-flinch');
-    await until(async () => (await page.getAttribute(mole, 'data-flinch')) === null, 2_000, 'the flinch to end');
-    expect((await bell(mole, 700)).seen).toBe(false); // within two seconds of the last one: ignored
-    // the scenes flinch too
+    await until(async () => (await page.getAttribute(core, 'data-flinch')) === null, 2_000, 'the flinch to end');
+    expect((await bell(core, 700)).seen).toBe(false); // within two seconds of the last one: ignored
+    // the other scenes flinch too
     await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'warp' } }));
     const scene = ".pet-corner[data-companion='warp'] .scene";
     await page.waitForSelector(scene);
     await sleep(2_100);
     expect((await bell(scene, 3_000)).seen).toBe(true);
-    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'mole' } }));
+    await page.evaluate(() => window.jaffer.call('config.patch', { appearance: { companion: 'core' } }));
   }, 30_000);
 
   // App level (spec features 17, 34, 38, 40): the theme that follows macOS or the clock, blur, hook health, focus mode.

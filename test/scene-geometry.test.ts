@@ -31,17 +31,17 @@ const inside = (p: { x: number; y: number }, margin = 0) => p.x >= margin && p.x
 const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('companions', () => {
-  it('has the mole first and by default, and eight companions with unique ids, names and a line each', () => {
-    expect(COMPANIONS[0].id).toBe('mole');
-    expect(DEFAULT_COMPANION).toBe('mole');
-    expect(COMPANIONS.map((c) => c.id)).toEqual(['mole', 'matrix', 'agents', 'warp', 'radar', 'core', 'cat', 'garden']);
+  it('has the Core first and by default, and seven companions with unique ids, names and a line each (no mole since 1.9.0)', () => {
+    expect(COMPANIONS[0].id).toBe('core');
+    expect(DEFAULT_COMPANION).toBe('core');
+    expect(COMPANIONS.map((c) => c.id)).toEqual(['core', 'matrix', 'agents', 'warp', 'radar', 'cat', 'garden']);
     expect(new Set(COMPANIONS.map((c) => c.name)).size).toBe(COMPANIONS.length);
     for (const c of COMPANIONS) expect(c.blurb.length).toBeGreaterThan(10);
   });
 
-  it('whatever a config file says, is a companion that exists: anything else is the mole', () => {
+  it('whatever a config file says, is a companion that exists: anything else (the mole of older versions too) is the Core', () => {
     for (const c of COMPANIONS) expect(companionOf(c.id)).toBe(c.id);
-    for (const bad of ['', 'Matrix', 'hologram', 'mole ', null, undefined, 3, {}, ['mole']]) expect(companionOf(bad), JSON.stringify(bad)).toBe('mole');
+    for (const bad of ['', 'Matrix', 'hologram', 'mole', 'mole ', null, undefined, 3, {}, ['mole']]) expect(companionOf(bad), JSON.stringify(bad)).toBe('core');
   });
 });
 
