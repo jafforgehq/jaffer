@@ -1,6 +1,7 @@
 import { DEFAULT_COMPANION, type Companion } from './companions';
 import type { JafferPaths } from './paths';
 import { Emitter, readJson, writeJson } from './util';
+import { FONTS } from './fonts';
 
 export interface JafferConfig {
   /** First-run flow completed. */
@@ -158,7 +159,7 @@ export const DEFAULT_CONFIG: JafferConfig = {
     theme: 'jaffer-dark',
     autoTheme: 'off',
     lightTheme: 'jaffer-light',
-    fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace', // (1.9.0) JetBrains Mono comes with the app
+    fontFamily: 'Menlo', // one name from FONTS
     fontSize: 13,
     lineHeight: 1.15,
     opacity: 0.96,
@@ -251,8 +252,6 @@ function conform(value: unknown, ref: unknown): unknown {
   return typeof value === typeof ref ? value : ref;
 }
 
-/** The font list of 1.8.0 and before: a config that still holds exactly this one never chose a font, so it gets the new default (1.9.0 bundles JetBrains Mono). */
-const OLD_FONT_DEFAULT = 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace';
 
 export class ConfigStore {
   readonly onChange = new Emitter<JafferConfig>();
@@ -260,7 +259,7 @@ export class ConfigStore {
 
   constructor(private paths: JafferPaths) {
     this.cfg = conform(merge(structuredClone(DEFAULT_CONFIG), readJson<unknown>(paths.config, {})), DEFAULT_CONFIG) as JafferConfig;
-    if (this.cfg.appearance.fontFamily === OLD_FONT_DEFAULT) this.cfg.appearance.fontFamily = DEFAULT_CONFIG.appearance.fontFamily;
+    if (!FONTS.includes(this.cfg.appearance.fontFamily)) this.cfg.appearance.fontFamily = 'Menlo'; // a font list from 1.10.0 or before
   }
 
   get(): JafferConfig {
@@ -268,7 +267,9 @@ export class ConfigStore {
   }
 
   patch(p: DeepPartial<JafferConfig>): JafferConfig {
+    const font = this.cfg.appearance.fontFamily;
     this.cfg = conform(merge(this.cfg, p), this.cfg) as JafferConfig; // a value of the wrong kind leaves what was there
+    if (!FONTS.includes(this.cfg.appearance.fontFamily)) this.cfg.appearance.fontFamily = font;
     writeJson(this.paths.config, this.cfg);
     this.onChange.emit(this.cfg);
     return this.cfg;

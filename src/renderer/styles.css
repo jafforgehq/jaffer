@@ -1,6 +1,10 @@
-/* (1.9.0) JetBrains Mono, SIL Open Font License 1.1, bundled with the app (@fontsource/jetbrains-mono) */
+/* (1.9.0) JetBrains Mono (and Fira Code, IBM Plex Mono), all SIL Open Font License 1.1, bundled with the app (@fontsource) */
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Fira Code'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../node_modules/@fontsource/fira-code/files/fira-code-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Fira Code'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../node_modules/@fontsource/fira-code/files/fira-code-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff2') format('woff2'); }
 /* Jaffer UI
  *
  * Layers: --chrome is the canvas (rail, toolbar, gutters). --surface is what sits on it (terminal, inspector).

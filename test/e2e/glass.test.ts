@@ -298,10 +298,10 @@ describe('Jaffer glass UI (1.9.0)', () => {
     }
   }, 60_000);
 
-  it('JetBrains Mono comes with the app: it is the first font of the terminal and it loads', async () => {
+  it('JetBrains Mono comes with the app and loads; the terminal starts in Menlo', async () => {
     await until(async () => (await page.evaluate(() => document.fonts.check('13px "JetBrains Mono"'))) === true, 5_000, 'the bundled font to load');
     expect(await page.evaluate(() => Array.from(document.fonts).some((f) => f.family.replace(/"/g, '') === 'JetBrains Mono' && f.status === 'loaded'))).toBe(true);
-    expect(await page.evaluate(() => (window as any).__jaffer.terminals.get('main').term.options.fontFamily as string)).toMatch(/^"JetBrains Mono"/);
+    expect(await page.evaluate(() => (window as any).__jaffer.terminals.get('main').term.options.fontFamily as string)).toMatch(/^"Menlo"/);
   }, 30_000);
 
   it('1.8.0 known issues: (a) at the smallest window the agent cards and the footer buttons stay in the window with a request waiting', async () => {

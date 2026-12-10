@@ -1,5 +1,6 @@
 import { drawBlockImage } from './block-image';
 import { activeTheme, cfg, toast } from './state';
+import { fontStack } from '../shared/fonts';
 
 /** The lines of the turn card (1.7.0): the turn summary's parts (what the Now card already shows, redacted), the files it edited and a footer. Pure. */
 export function turnCardLines(summary: string | undefined, files: string[], more = 0): string[] {
@@ -22,7 +23,7 @@ export function copyTurnCard(summary: string | undefined, files: string[], more 
   const a = cfg.value?.appearance;
   let canvas: HTMLCanvasElement;
   try {
-    canvas = drawBlockImage(lines, true, activeTheme(), { family: a?.fontFamily || 'monospace', size: a?.fontSize ?? 13 });
+    canvas = drawBlockImage(lines, true, activeTheme(), { family: a ? fontStack(a.fontFamily) : 'monospace', size: a?.fontSize ?? 13 });
   } catch {
     failed();
     return;

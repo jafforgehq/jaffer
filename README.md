@@ -288,4 +288,4 @@ None of this counts as verified until the owner of the Mac has checked it there.
 
 ## License
 
-[MIT](LICENSE). The app bundles the font [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (SIL Open Font License 1.1) through the npm package `@fontsource/jetbrains-mono`.
+[MIT](LICENSE). The app bundles the fonts [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), [Fira Code](https://github.com/tonsky/FiraCode) and [IBM Plex Mono](https://github.com/IBM/plex) (all SIL Open Font License 1.1) through their `@fontsource` npm packages.

@@ -7,6 +7,7 @@ import { activePane, activeTheme, cfg, paneLayout, safeCommand, toast } from '..
 import { drawBlockImage, layoutBlockImage } from '../block-image';
 import { isSensitiveCommand } from '../../shared/redact';
 import { took } from '../../shared/notify-policy';
+import { fontStack } from '../../shared/fonts';
 
 /**
  * Command blocks in the terminal (spec features 7, 8, 22, 24, 26, 27): the renderer reads the shell marks on its own xterm parser
@@ -102,7 +103,7 @@ function copyImage(command: string | undefined, output: string): void {
   const failed = () => toast({ kind: 'error', text: 'Could not copy the image to the clipboard.' });
   let canvas: HTMLCanvasElement;
   try {
-    canvas = drawBlockImage(lines, command !== undefined, activeTheme(), { family: a?.fontFamily || 'monospace', size: a?.fontSize ?? 13 });
+    canvas = drawBlockImage(lines, command !== undefined, activeTheme(), { family: a ? fontStack(a.fontFamily) : 'monospace', size: a?.fontSize ?? 13 });
   } catch {
     failed(); // (no 2d context, or the canvas could not be allocated)
     return;

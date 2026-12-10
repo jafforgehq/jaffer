@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { FONTS } from '../src/shared/fonts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeEnv, type TestEnv } from './helpers/env';
 import { ConfigStore, DEAD_KEYS, DEFAULT_CONFIG, pruneDeadKeys } from '../src/shared/config';
@@ -282,20 +283,24 @@ describe('session.stayAwake, and the autoResume an old config may still have', (
   });
 });
 
-describe('appearance.fontFamily (1.9.0)', () => {
-  it('an upgraded config that still holds the old default list gets the new default; a font the person chose is kept', () => {
-    const old = 'SF Mono, Menlo, Monaco, "JetBrains Mono", Consolas, monospace';
-    fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { fontFamily: old } }));
-    expect(new ConfigStore(env.paths).get().appearance.fontFamily).toBe(DEFAULT_CONFIG.appearance.fontFamily);
-    fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { fontFamily: 'Fira Code, monospace' } }));
-    expect(new ConfigStore(env.paths).get().appearance.fontFamily).toBe('Fira Code, monospace');
+describe('appearance.fontFamily: one font from the list', () => {
+  const font = () => new ConfigStore(env.paths).get().appearance.fontFamily;
+  const write = (fontFamily: string) => fs.writeFileSync(env.paths.config, JSON.stringify({ onboarded: true, appearance: { fontFamily } }));
+
+  it('is Menlo by default and for an older config that holds a font list; a font on the list is kept', () => {
+    expect(DEFAULT_CONFIG.appearance.fontFamily).toBe('Menlo');
+    write('"JetBrains Mono", "SF Mono", Menlo, monospace');
+    expect(font()).toBe('Menlo');
+    write('Fira Code');
+    expect(font()).toBe('Fira Code');
   });
 
-  it('starts with the bundled JetBrains Mono and keeps system monospace fonts behind it, so a font that fails to load still leaves a terminal font', () => {
-    const f = DEFAULT_CONFIG.appearance.fontFamily;
-    expect(f.startsWith('"JetBrains Mono"')).toBe(true);
-    expect(f).toContain('Menlo');
-    expect(f.trim().endsWith('monospace')).toBe(true);
+  it('refuses a mix or an unknown font and keeps the one that was there', () => {
+    const store = new ConfigStore(env.paths);
+    store.patch({ appearance: { fontFamily: 'Monaco' } });
+    store.patch({ appearance: { fontFamily: 'Monaco, Menlo' } });
+    expect(store.get().appearance.fontFamily).toBe('Monaco');
+    expect(FONTS).toContain('Monaco');
   });
 });
 
