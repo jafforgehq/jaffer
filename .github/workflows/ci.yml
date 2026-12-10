@@ -390,8 +390,25 @@ jobs:
             echo
             echo "**Which file?** Apple Silicon (M1 and later): \`arm64\`. Intel Macs: \`x64\`. Use the \`.dmg\` (drag to Applications) or the \`.zip\`. Verify downloads with \`SHA256SUMS.txt\`."
           } > notes.md
-      - uses: softprops/action-gh-release@v2
+      # Looked at again right before the upload: the download above can take long enough for scripts/release-mac.sh to publish
+      # this version meanwhile, and CI must never overwrite its signed files (it did, for v1.10.0). A tag the script creates
+      # comes with its release, so a tag run steps back too; only a manual run with a release_tag may replace a release.
+      - name: Check that no release appeared meanwhile
+        id: late
         if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if [ -z "$INPUT_TAG" ] && gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: softprops/action-gh-release@v2
+        if: steps.late.outputs.publish == 'true'
         with:
           tag_name: ${{ steps.plan.outputs.tag }}
           target_commitish: ${{ github.sha }} # when the tag does not exist yet, GitHub creates it on this commit

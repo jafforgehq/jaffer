@@ -22,6 +22,7 @@ import { explainSupported } from './Explain';
 import { InfoButton } from './InfoButton';
 import { searchGlossary } from '../../shared/glossary';
 import { IconAgent, IconCommandKey, IconGear, IconInfo, IconLayout, IconPalette, IconPlug, IconSearch, IconTerminal, IconX, IconBolt, IconDownload, IconReset, IconLock } from './icons';
+import { FONTS } from '../../shared/fonts';
 
 const call = <T = any,>(m: string, p?: unknown) => window.jaffer.call<T>(m, p);
 
@@ -724,7 +725,13 @@ export function Settings({ at }: { at?: Section } = {}): VNode {
                 <input type="number" min={8} max={28} value={c.appearance.fontSize} onChange={(e) => set({ appearance: { fontSize: Math.min(28, Math.max(8, Math.round(Number((e.target as HTMLInputElement).value)) || c.appearance.fontSize)) } })} />
               </Field>
               <Field label="Font family">
-                <input type="text" value={c.appearance.fontFamily} onChange={(e) => set({ appearance: { fontFamily: (e.target as HTMLInputElement).value } })} />
+                <select value={c.appearance.fontFamily} onChange={(e) => set({ appearance: { fontFamily: (e.target as HTMLSelectElement).value } })}>
+                  {FONTS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field label="Cursor">
                 <select value={c.appearance.cursorStyle} onChange={(e) => set({ appearance: { cursorStyle: (e.target as HTMLSelectElement).value } })}>

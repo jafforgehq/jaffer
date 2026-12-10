@@ -19,6 +19,7 @@ import { redactText } from '../../shared/redact';
 import { isClaudeCommand } from '../../shared/process-badge';
 import { windowOpacity, xtermTheme } from '../themes';
 import { attachBlocks, type BlocksHandle } from './Blocks';
+import { FONTS, fontStack } from '../../shared/fonts';
 
 /** Registry so menus, the palette and the find bar can reach a pane's terminal. */
 export interface TermHandle {
@@ -106,7 +107,7 @@ export function TerminalView({ pane }: { pane: string }) {
     const a = c.appearance;
     const theme = activeTheme();
     const term = new Terminal({
-      fontFamily: a.fontFamily,
+      fontFamily: fontStack(a.fontFamily),
       fontSize: a.fontSize,
       lineHeight: a.lineHeight,
       cursorStyle: a.cursorStyle,
@@ -365,7 +366,7 @@ export function TerminalView({ pane }: { pane: string }) {
       const ap = cfg.value?.appearance;
       if (!ap) return;
       term.options.theme = xtermTheme(activeTheme(), windowOpacity(ap));
-      term.options.fontFamily = ap.fontFamily;
+      term.options.fontFamily = fontStack(ap.fontFamily);
       term.options.fontSize = ap.fontSize;
       term.options.lineHeight = ap.lineHeight;
       term.options.cursorStyle = ap.cursorStyle;
@@ -380,8 +381,9 @@ export function TerminalView({ pane }: { pane: string }) {
       if (activePane.value === pane && !overlay.value && windowFocused.value && daemonUp.value) term.focus();
     });
 
-    // (1.9.0) the bundled font is loaded first (a lazy font would be measured late, with the fallback's cell size); never longer than a moment
-    void Promise.race([document.fonts.load('400 13px "JetBrains Mono"'), new Promise((r) => setTimeout(r, 1500))])
+    // (1.9.0) the fonts are loaded first (a lazy font would be measured late, with the fallback's cell size); never longer than a moment.
+    // All of them, so that a change in Settings is measured right too.
+    void Promise.race([Promise.all(FONTS.map((f) => document.fonts.load(`400 13px "${f}"`))), new Promise((r) => setTimeout(r, 1500))])
       .catch(() => undefined)
       .then(() => document.fonts.ready)
       .then(() => !disposed && void attach());
