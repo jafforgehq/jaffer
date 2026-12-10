@@ -46,7 +46,7 @@ export interface SessionInfo {
   git?: GitStatus;
 }
 
-export type Overlay = null | 'settings' | 'palette' | 'onboarding' | 'find' | 'recent' | 'keys' | 'learn' | 'tour' | 'history';
+export type Overlay = null | 'settings' | 'palette' | 'onboarding' | 'find' | 'recent' | 'keys' | 'learn' | 'tour' | 'history' | 'overview';
 
 export const cfg = signal<JafferConfig | null>(null);
 export const daemonUp = signal(true);

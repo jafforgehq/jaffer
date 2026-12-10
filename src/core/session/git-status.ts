@@ -51,10 +51,22 @@ export function repoFilters(text: string): boolean {
 
 /** On a Mac without the developer tools, /usr/bin/git is a stand-in that offers to install them (a dialog, every time): then git is missing. */
 let usable: Promise<boolean> | undefined;
-function gitUsable(): Promise<boolean> {
+export function gitUsable(): Promise<boolean> {
   if (process.platform !== 'darwin') return Promise.resolve(true);
   usable ??= new Promise((resolve) => execFile('/usr/bin/xcode-select', ['-p'], { timeout: 1000, killSignal: 'SIGKILL' }, (err) => resolve(!err)));
   return usable;
+}
+
+const gitOpts = (root: string) => ({ cwd: root, timeout: 1000, killSignal: 'SIGKILL' as const, maxBuffer: MAX_TEXT, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+
+/** False when the repository's own config names a filter driver (`repoFilters`), or its config cannot be read: then no git command that reads or writes files runs in it. */
+export function gitSafe(root: string): Promise<boolean> {
+  // reading the config runs nothing; it exits 1 when there is no filter at all
+  return new Promise<boolean>((resolve) =>
+    execFile('git', ['config', '--show-scope', '--get-regexp', '^filter\\..*\\.(clean|process|smudge)$'], gitOpts(root), (err, stdout) =>
+      resolve(err ? (err as { code?: unknown }).code === 1 : !repoFilters(stdout)),
+    ),
+  );
 }
 
 /**
@@ -65,14 +77,8 @@ function gitUsable(): Promise<boolean> {
  */
 export async function readGitStatus(root: string): Promise<GitStatus | undefined> {
   if (!(await gitUsable())) return undefined;
-  const opts = { cwd: root, timeout: 1000, killSignal: 'SIGKILL' as const, maxBuffer: MAX_TEXT, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } };
-  // reading the config runs nothing; it exits 1 when there is no filter at all
-  const safe = await new Promise<boolean>((resolve) =>
-    execFile('git', ['config', '--show-scope', '--get-regexp', '^filter\\..*\\.(clean|process|smudge)$'], opts, (err, stdout) =>
-      resolve(err ? (err as { code?: unknown }).code === 1 : !repoFilters(stdout)),
-    ),
-  );
-  if (!safe) return undefined;
+  const opts = gitOpts(root);
+  if (!(await gitSafe(root))) return undefined;
   return new Promise((resolve) => {
     // submodules are not looked into (their own config could name a program too)
     execFile('git', ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v2', '--branch', '--ignore-submodules=all'], opts, (err, stdout) => resolve(err ? undefined : parseGitStatus(stdout)));

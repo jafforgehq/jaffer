@@ -24,6 +24,7 @@ export const ALLOWED_PAGE_METHODS: ReadonlySet<string> = new Set([
   'pane.close',
   'pane.list',
   'pane.split',
+  'pane.worktree',
   'pty.resize',
   'pty.write',
   'session.attach',
@@ -36,6 +37,7 @@ export const ALLOWED_PAGE_METHODS: ReadonlySet<string> = new Set([
   'setup.claude.remove',
   'setup.claude.status',
   'setup.cli.install',
+  'worktree.remove',
 ]);
 
 /** What the page hears for a method it may not call (fixed: it says nothing about the method). */

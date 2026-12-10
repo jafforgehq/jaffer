@@ -8,6 +8,7 @@ import { PaneTree } from './components/PaneTree';
 import { DaemonBanner, TitleBar, Toasts } from './components/Chrome';
 import { ToolStrip } from './components/ToolStrip';
 import { SidePanel } from './components/SidePanel';
+import { Overview } from './components/Overview';
 import { History, FindBar, Glossary, Onboarding, Palette, PasteBar, Pins, RecentCommands, Settings, ShortcutsSheet } from './components/Overlays';
 import { Tour } from './components/Tour';
 import { BlockMenu, StickyHeader } from './components/Blocks';
@@ -129,6 +130,7 @@ export function App(): VNode | null {
       {overlay.value === 'learn' && <Glossary />}
       {overlay.value === 'tour' && <Tour />}
       {overlay.value === 'history' && <History />}
+      {overlay.value === 'overview' && <Overview />}
     </div>
   );
 }

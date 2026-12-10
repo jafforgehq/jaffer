@@ -1354,3 +1354,15 @@ kbd { display: inline-flex; align-items: center; height: 18px; font-size: 10.5px
 .settings-body[data-searching] .set-sec > :not(.field):not(h4):not(.pv-list) { display: none; }
 .settings-body[data-searching] .pv-locked { display: none; }
 .settings-none { margin: 18px 0; color: var(--faint); font-size: 12.5px; }
+
+/* 1.10.0: the overview (⇧⌘A): one tile per terminal, in the grid's order */
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; overflow-y: auto; }
+.ov-grid[data-n='1'] { grid-template-columns: minmax(0, 1fr); }
+.ov-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raised); }
+.ov-tile[data-focused] { border-color: var(--accent-line); }
+.ov-tile[data-state='needs-you'] { border-color: var(--warn); }
+.ov-go { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; padding: 4px 6px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ov-go:hover { background: var(--hover); }
+.ov-tile .now-card { margin: 0; }
+.ov-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ov-branch { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; color: var(--muted); font-size: 12px; }

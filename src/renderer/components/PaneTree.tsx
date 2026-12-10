@@ -29,6 +29,36 @@ export async function splitTerminal(from: string = activePane.value): Promise<vo
   }
 }
 
+/** (1.10.0) The worktree each terminal was split into, by terminal. Memory only. */
+const paneWorktree = new Map<string, string>();
+
+/** ⇧⌘D: one more terminal, in a new git worktree (a new folder beside the repository, a new branch from its HEAD) of the focused terminal's repository. */
+export async function splitWorktree(from: string = activePane.value): Promise<void> {
+  if (panes.value.length >= MAX_PANES) return void toast({ kind: 'info', text: 'At most four terminals.' });
+  try {
+    const p = await call<{ id: string; worktree: { path: string; branch: string } }>('pane.worktree', { pane: from });
+    paneWorktree.set(p.id, p.worktree.path);
+    addPane(p.id);
+    focusPane(p.id);
+    toast({ kind: 'info', text: `New worktree on the branch ${p.worktree.branch}, in ${tildePath(p.worktree.path)}.` });
+  } catch (e) {
+    toast({ kind: 'error', text: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/** A closed terminal's worktree stays; the toast offers to remove it (git refuses one with changes, and the branch stays either way). */
+function offerWorktreeRemoval(id: string): void {
+  const wt = paneWorktree.get(id);
+  paneWorktree.delete(id);
+  if (!wt) return;
+  const remove = () =>
+    void call('worktree.remove', { path: wt }).then(
+      () => toast({ kind: 'info', text: 'Worktree removed. Its branch is still there.' }),
+      (e) => toast({ kind: 'error', text: e instanceof Error ? e.message : String(e) }),
+    );
+  toast({ kind: 'info', text: `The worktree is still in ${tildePath(wt)}.`, actions: [{ label: 'Remove worktree', run: remove }] });
+}
+
 /** ⌘1..⌘4: the nth terminal (nothing when there are fewer). */
 export function focusTerminal(n: number): void {
   const id = panes.value[n - 1];
@@ -70,6 +100,7 @@ export async function endTerminal(id: string): Promise<void> {
     if (panes.value.length > 1) {
       await call('pane.close', { pane: id });
       removePane(id); // (its `closed` event does the same; whichever comes first)
+      offerWorktreeRemoval(id);
     } else {
       await call('session.restart', { pane: id });
       toast({ kind: 'info', text: 'Shell restarted in the same folder.' });

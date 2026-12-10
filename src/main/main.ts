@@ -920,6 +920,7 @@ function buildMenu(): void {
         item('split-terminal'),
         item('close-terminal'),
         item('zoom-terminal'),
+        item('split-worktree'),
       ],
     },
     { role: 'editMenu' },
@@ -927,6 +928,7 @@ function buildMenu(): void {
       label: 'View',
       submenu: [
         item('palette'),
+        item('overview'),
         item('toggle-panel'),
         { type: 'separator' },
         item('next-terminal'),

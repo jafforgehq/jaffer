@@ -25,7 +25,7 @@ import { IconAgent, IconCommandKey, IconGear, IconInfo, IconLayout, IconPalette,
 
 const call = <T = any,>(m: string, p?: unknown) => window.jaffer.call<T>(m, p);
 
-function Modal({ title, onClose, children, wide, xwide, center }: { title?: string; onClose: () => void; children: preact.ComponentChildren; wide?: boolean; xwide?: boolean; center?: boolean }): VNode {
+export function Modal({ title, onClose, children, wide, xwide, center }: { title?: string; onClose: () => void; children: preact.ComponentChildren; wide?: boolean; xwide?: boolean; center?: boolean }): VNode {
   const dialog = useRef<HTMLDivElement>(null);
   // (a layout effect: an Esc pressed right after the dialog appeared must already find this listener)
   useLayoutEffect(() => {

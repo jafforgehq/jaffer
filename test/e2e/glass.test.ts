@@ -466,4 +466,25 @@ describe('Jaffer glass UI (1.9.0)', () => {
       await until(async () => (await panes()).length === 1, 10_000, 'one terminal again');
     }
   }, 90_000);
+
+  it('the overview (1.10.0): a tile per terminal in grid order; 2 focuses the second terminal and closes it', async () => {
+    await endClaude();
+    try {
+      await menu('split-terminal');
+      await until(async () => (await panes()).length === 2, 10_000, 'two terminals');
+      const ids = await panes();
+      await inject([{ id: 'o-1', pane: ids[0], state: 'working', turnStartedAtAgo: 5_000, tool: { name: 'Bash', id: 'o1' } }]);
+      await menu('overview');
+      await page.waitForSelector('.ov-tile');
+      expect(await page.$$eval('.ov-tile', (els) => els.map((e) => (e as HTMLElement).dataset.state))).toEqual(['working', 'none']);
+      await shot('glass-overview');
+      await page.keyboard.press('2');
+      await page.waitForSelector('.ov-grid', { state: 'detached' });
+      await until(async () => (await page.getAttribute(`.tm-row[data-pane="${ids[1]}"]`, 'data-focused')) !== null, 5_000, 'the second terminal focused');
+    } finally {
+      await inject([]);
+      for (const id of (await panes()).slice(1).reverse()) await page.evaluate((p) => window.jaffer.call('pane.close', { pane: p }), id);
+      await until(async () => (await panes()).length === 1, 10_000, 'one terminal again');
+    }
+  }, 60_000);
 });

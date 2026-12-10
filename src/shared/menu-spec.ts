@@ -25,6 +25,8 @@ export const MENU_ITEMS: Record<string, { label: string; accelerator?: string }>
   'restart-shell': { label: 'Restart Shell' },
   // 1.4.0: up to four terminals (⌘D, ⇧⌘W, ⌘1..⌘4, ⌘] and ⌘[ are no role's: the Window menu role has no Close on macOS)
   'split-terminal': { label: 'Split Terminal', accelerator: 'Cmd+D' },
+  'split-worktree': { label: 'Split into Worktree', accelerator: 'Shift+Cmd+D' }, // (1.10.0; ⌥⌘D is the Dock's)
+  overview: { label: 'Overview', accelerator: 'Shift+Cmd+A' }, // (1.10.0)
   'close-terminal': { label: 'Close Terminal', accelerator: 'Shift+Cmd+W' },
   'zoom-terminal': { label: 'Zoom Terminal', accelerator: 'Shift+Cmd+Return' }, // (1.5.0)
   'next-terminal': { label: 'Next Terminal', accelerator: 'Cmd+]' },
