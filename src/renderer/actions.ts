@@ -6,7 +6,7 @@ import { FIND_OPTS, terminals } from './components/TerminalView';
 import { THEMES } from './themes';
 import { COMPANIONS, companionOf, type Companion } from '../shared/companions';
 import { resumeLast } from './resume';
-import { closeTerminal, cycleTerminal, focusTerminal, splitTerminal } from './components/PaneTree';
+import { closeTerminal, cycleTerminal, focusTerminal, splitTerminal, splitWorktree } from './components/PaneTree';
 
 const call = <T = any,>(m: string, p?: unknown) => window.jaffer.call<T>(m, p);
 
@@ -96,6 +96,8 @@ export const actions: Action[] = [
   { id: 'focus-mode', get title() { return focusMode.value ? 'Leave focus mode' : 'Focus mode'; }, section: 'App', keys: '⌥⌘F', keywords: 'quiet distraction notifications hold fade', run: () => setFocusMode(!focusMode.value) },
   { id: 'restart-shell', title: 'Restart shell', section: 'Terminal', run: () => guarded(() => call('session.restart', { pane: activePane.value }), 'Shell restarted in the same folder.') },
   { id: 'split-terminal', title: 'Split terminal', section: 'Terminal', keys: '⌘D', keywords: 'new pane split view second shell', run: splitTerminal },
+  { id: 'split-worktree', title: 'Split into worktree', section: 'Terminal', keys: '⇧⌘D', keywords: 'git branch parallel agent new pane checkout', run: () => splitWorktree() },
+  { id: 'overview', title: 'Overview', section: 'View', keys: '⇧⌘A', keywords: 'agents all terminals mission control tiles zoom out', run: () => openOverlay('overview') },
   { id: 'close-terminal', title: 'Close terminal', section: 'Terminal', keys: '⇧⌘W', keywords: 'end pane split delete', run: () => closeTerminal() },
   { id: 'zoom-terminal', title: 'Zoom terminal', section: 'Terminal', keys: '⇧⌘↩', keywords: 'pane split maximize full fill one', run: toggleZoom },
   { id: 'terminal-companion', title: 'Companion for this terminal: next', section: 'Terminal', keywords: 'pet core cat garden matrix radar different pane split', run: nextPaneCompanion },

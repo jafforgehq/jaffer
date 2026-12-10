@@ -28,6 +28,8 @@ import { contextWindow, dayTotal, type DayTotal } from '../shared/claude-cost';
 import { rollWeek } from '../shared/usage-week';
 import { nextTypicalTurnMs } from '../shared/turn-median';
 import { readGitStatus, type GitStatus } from '../core/session/git-status';
+import { MAX_PANES } from '../shared/pane-grid';
+import { addWorktree, removeWorktree, type Worktree } from '../core/session/worktree';
 import { claudeAuth, ClaudeLogin } from '../core/integrations/claude-auth';
 import { PROTOCOL, VERSION } from '../core/version';
 import type { PtyEvent } from '../core/session/terminal';
@@ -94,6 +96,8 @@ export class JafferService {
   private git = new Map<string, { timer: NodeJS.Timeout | null; seq: number; value?: { root: string; status: GitStatus } }>();
   /** Permission prompts waiting for a click on Allow or Deny (`claude.approvals`), in memory only: what is shown of each, never its input. */
   private approvals = new Map<string, { view: ApprovalView; done: (decision: 'allow' | 'deny' | null) => void }>();
+  /** (1.10.0) The git worktrees made in this run, by folder: only these can be removed from the window. Memory only. */
+  private worktrees = new Map<string, Worktree>();
   private claudePushTimer: NodeJS.Timeout | null = null;
   /** (1.4.0) The `claude mcp list` under way per folder (by its real path): a second ask for that folder while it runs gets the same answer. */
   private mcpChecks = new Map<string, Promise<McpCheck>>();
@@ -698,6 +702,25 @@ export class JafferService {
       const base = pane(p);
       const num = (v: unknown, d: number) => (typeof v === 'number' ? v : d);
       return this.host.split({ cwd: typeof p?.cwd === 'string' && isDir(p.cwd) ? p.cwd : base.cwd, cols: num(p?.cols, base.cols), rows: num(p?.rows, base.rows) });
+    });
+    // 1.10.0: a split into a new git worktree of that terminal's repository (a new folder beside it, a new branch), only by the person's click
+    r.handle('pane.worktree', async (p: { pane?: unknown; cols?: unknown; rows?: unknown } | null) => {
+      const base = pane(p);
+      if (this.host.list().length >= MAX_PANES) throw new Error('At most four terminals.'); // (before anything is made)
+      const w = await addWorktree(base.cwd);
+      this.worktrees.set(w.path, w);
+      const num = (v: unknown, d: number) => (typeof v === 'number' ? v : d);
+      const info = await this.host.split({ cwd: w.path, cols: num(p?.cols, base.cols), rows: num(p?.rows, base.rows) });
+      return { ...info, worktree: { path: w.path, branch: w.branch } };
+    });
+    // takes away a worktree made in this run and left by its terminals; git itself refuses one with changes (never forced), the branch stays
+    r.handle('worktree.remove', async (p: { path?: unknown } | null) => {
+      const w = typeof p?.path === 'string' ? this.worktrees.get(p.path) : undefined;
+      if (!w) throw new RpcError('No such worktree', 'ENOWORKTREE');
+      if (this.host.list().some((t) => t.cwd === w.path || t.cwd.startsWith(w.path + path.sep))) throw new Error('A terminal is still in that worktree.');
+      await removeWorktree(w);
+      this.worktrees.delete(w.path);
+      return true;
     });
     // ends that terminal's shell for good (it must be named; the last one is refused: `session.restart` it)
     r.handle('pane.close', (p: { pane?: unknown } | null) => {

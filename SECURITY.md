@@ -40,7 +40,7 @@ Jaffer is a terminal for one person on their own Mac. The model is local trust:
 - **Other programs of the same user.** Any process running as you can talk to Jaffer's terminal host on its socket (`~/.jaffer/run`, private to your account) and type into the shell, as it could into any terminal. The folder and socket are private to your user account, not to Jaffer.
 - **Someone with your account or an administrator.** They can read your files, Claude Code's included.
 - **Claude Code itself, and the commands you run.** Jaffer shows what Claude Code's hooks report; what Claude Code or a command does is up to them and to you.
-- **A malicious repository's own tooling.** Jaffer's git status refuses repositories that set filter drivers, but a repository you trust and build can still run code.
+- **A malicious repository's own tooling.** Jaffer's git status and its worktree split (⇧⌘D, hooks off) refuse repositories that set filter drivers, but a repository you trust and build can still run code.
 
 ## Out of scope
 

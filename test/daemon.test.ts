@@ -300,6 +300,23 @@ describe('jafferd + jaffer CLI (bundled, separate processes)', () => {
     expect((await c.call('pane.list', {})).map((p: any) => p.id)).toEqual(['main']);
   });
 
+  it('pane.worktree (1.10.0) splits into a new git worktree; worktree.remove takes it away only when no terminal is in it', async () => {
+    const c = await connect();
+    const repo = fs.realpathSync(fs.mkdtempSync(path.join(env.root, 'wt-repo-')));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, stdio: 'ignore' });
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'first');
+    await c.call('pane.split', { cwd: repo });
+    const made = await c.call('pane.worktree', { pane: 'p2' });
+    expect(made).toMatchObject({ id: 'p3', cwd: `${repo}.worktrees/wt-1`, worktree: { path: `${repo}.worktrees/wt-1`, branch: 'jaffer/wt-1' } });
+    await expect(c.call('worktree.remove', { path: made.worktree.path })).rejects.toThrow('A terminal is still in that worktree.');
+    await expect(c.call('worktree.remove', { path: repo })).rejects.toThrow('No such worktree');
+    await c.call('pane.close', { pane: 'p3' });
+    expect(await c.call('worktree.remove', { path: made.worktree.path })).toBe(true);
+    expect(fs.existsSync(made.worktree.path)).toBe(false);
+    await c.call('pane.close', { pane: 'p2' });
+  });
+
   it('each terminal streams on its own: events carry their pane, a window gets only the terminals it attached to, and detaching one keeps the others', async () => {
     const c = await connect();
     const log: { event: string; data: any }[] = [];

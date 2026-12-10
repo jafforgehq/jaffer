@@ -75,6 +75,8 @@ describe('the menu and the palette agree', () => {
     const want: Record<string, [string, string, string]> = {
       'split-terminal': ['Split Terminal', 'Cmd+D', '⌘D'],
       'close-terminal': ['Close Terminal', 'Shift+Cmd+W', '⇧⌘W'],
+      'split-worktree': ['Split into Worktree', 'Shift+Cmd+D', '⇧⌘D'], // (1.10.0)
+      overview: ['Overview', 'Shift+Cmd+A', '⇧⌘A'], // (1.10.0)
       'zoom-terminal': ['Zoom Terminal', 'Shift+Cmd+Return', '⇧⌘↩'],
       'next-terminal': ['Next Terminal', 'Cmd+]', '⌘]'],
       'prev-terminal': ['Previous Terminal', 'Cmd+[', '⌘['],
