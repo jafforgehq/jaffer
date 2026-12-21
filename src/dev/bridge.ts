@@ -20,9 +20,13 @@ const port = Number(process.env.PORT ?? 0);
 const token = process.env.JAFFER_BRIDGE_TOKEN ?? '';
 const paths = makePaths();
 
+// Pass the test environment as data. The shim itself is static JavaScript.
+const config = Buffer.from(JSON.stringify({ token, version: VERSION, home: paths.home })).toString('base64');
 const SHIM = `(() => {
+  const bytes = Uint8Array.from(atob(document.currentScript.dataset.config), c => c.charCodeAt(0));
+  const { token, version, home } = JSON.parse(new TextDecoder().decode(bytes));
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(proto + '://' + location.host + '/ws?token=' + encodeURIComponent(${JSON.stringify(token)}));
+  const ws = new WebSocket(proto + '://' + location.host + '/ws?token=' + encodeURIComponent(token));
   const pending = new Map(); let nextId = 1;
   const listeners = new Set(); const menu = new Set();
   const ready = new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
@@ -39,10 +43,10 @@ const SHIM = `(() => {
     onSystemStats: (cb) => { window.__stats = (cpu, mem) => cb({ cpu, mem }); return () => { window.__stats = undefined; }; }, // tests push numbers with window.__stats
     onFocus: (cb) => { const on = () => cb(true), off = () => cb(false); window.addEventListener('focus', on); window.addEventListener('blur', off); return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); }; },
     openExternal: async (u) => { window.__opened = u; }, reveal: async () => {},
-    appInfo: async () => ({ version: ${JSON.stringify(VERSION)}, platform: 'darwin', dark: true, home: ${JSON.stringify(paths.home)}, packaged: false, openAtLogin: !!window.__loginItem }),
+    appInfo: async () => ({ version: version, platform: 'darwin', dark: true, home: home, packaged: false, openAtLogin: !!window.__loginItem }),
     // a build that can update itself: Check now answers "up to date"; tests push other states with window.__event
     reset: async () => { window.__resetCalled = (window.__resetCalled || 0) + 1; return { cancelled: true }; }, // the real app asks first; this stand-in is a person saying no
-    updates: { state: async () => ({ status: 'idle', current: ${JSON.stringify(VERSION)}, auto: true }), check: async () => ({ status: 'uptodate', current: ${JSON.stringify(VERSION)}, auto: true }) },
+    updates: { state: async () => ({ status: 'idle', current: version, auto: true }), check: async () => ({ status: 'uptodate', current: version, auto: true }) },
     setFocusMode: async (on) => { (window.__focusCalls = window.__focusCalls || []).push(on); }, // the app holds its notifications
     setLoginItem: async (on) => { window.__loginItem = on; }, pathForFile: () => '', platform: 'darwin',
     saveText: async (text, name) => { (window.__saved = window.__saved || []).push({ text, name }); return { saved: true }; }, // the person picked a file
@@ -82,7 +86,7 @@ async function main(): Promise<void> {
       body = body
         .toString()
         .replace("connect-src 'self'", "connect-src 'self' ws: wss:")
-        .replace('<script src="app.js">', '<script src="/bridge-shim.js"></script><script src="app.js">');
+        .replace('<script src="app.js">', `<script src="/bridge-shim.js" data-config="${config}"></script><script src="app.js">`);
     }
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
     res.end(body);
